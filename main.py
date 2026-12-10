@@ -11,9 +11,9 @@ from pn300_gui.panel import PN300Panel
 def main(page: ft.Page) -> None:
     page.title = "Digimess PN300 Remote Control v1.2"
     page.window_width = 1140
-    page.window_height = 560
+    page.window_height = 640
     page.window_min_width = 1140
-    page.window_min_height = 560
+    page.window_min_height = 640
     page.padding = 12
     page.bgcolor = "#2f6fbe"
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
