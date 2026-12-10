@@ -21,6 +21,8 @@ Die Tests prüfen Displayformat, Befehlstexte und die Fehlercodes:
 python -m unittest tests/test_protocol.py tests/test_gaps.py tests/test_handbuch.py
 ```
 
+Dieselben Tests laufen bei jedem Pull Request und auf `main` über `.github/workflows/tests.yml`.
+
 ## Bedienung
 
 Oben im Fenster ist das Panel. Unten die Zeile für die Leitung.
