@@ -99,3 +99,142 @@ def recall_preset(slot: int) -> str:
     if not 0 <= slot <= 5:
         raise ValueError("Speicherplatz 0 bis 5")
     return f"*RCL {slot}"
+
+
+def voltage_min() -> str:
+    return "VSET_MIN"
+
+
+def voltage_max() -> str:
+    return "VSET_MAX"
+
+
+def current_min() -> str:
+    return "ISET_MIN"
+
+
+def current_max() -> str:
+    return "ISET_MAX"
+
+
+def select_query() -> str:
+    return "SEL?"
+
+
+def cont_query() -> str:
+    return "CONT?"
+
+
+def protection_query() -> str:
+    return "PROT?"
+
+
+def voltage_query() -> str:
+    return "VSET?"
+
+
+def voltage_measured() -> str:
+    return "VOUT?"
+
+
+def current_query() -> str:
+    return "ISET?"
+
+
+def current_measured() -> str:
+    return "IOUT?"
+
+
+def operating_query() -> str:
+    return "OPER?"
+
+
+def device_error_query() -> str:
+    return "DER?"
+
+
+def error_query() -> str:
+    return "ERR?"
+
+
+def reset_command() -> str:
+    return "*RST"
+
+
+def clear_status() -> str:
+    return "*CLS"
+
+
+def identify_query() -> str:
+    return "*IDN?"
+
+
+def test_query() -> str:
+    return "*TST?"
+
+
+def wait_command() -> str:
+    return "*WAI"
+
+
+def operation_complete() -> str:
+    return "*OPC"
+
+
+def operation_complete_query() -> str:
+    return "*OPC?"
+
+
+def event_status_query() -> str:
+    return "*ESR?"
+
+
+def _mask(mask: int) -> int:
+    return max(0, min(255, int(mask)))
+
+
+def event_enable(mask: int) -> str:
+    return f"*ESE {_mask(mask)}"
+
+
+def event_enable_query() -> str:
+    return "*ESE?"
+
+
+def status_byte_query() -> str:
+    return "*STB?"
+
+
+def service_enable(mask: int) -> str:
+    return f"*SRE {_mask(mask)}"
+
+
+def service_enable_query() -> str:
+    return "*SRE?"
+
+
+# Abschnitt 7.2: diese Befehle bleiben bei lokaler Bedienung zulässig.
+LOCAL_COMMANDS = frozenset({
+    "*IDN?",
+    "*CLS",
+    "*ESR?",
+    "*ESE",
+    "*ESE?",
+    "*STB?",
+    "*SRE",
+    "*SRE?",
+    "ERR?",
+    "DER?",
+})
+
+
+def allowed_in_local(command: str) -> bool:
+    name = command.strip().split(" ", 1)[0]
+    return name in LOCAL_COMMANDS
+
+
+def parse_der(answer: str) -> int | None:
+    number = parse_number(answer)
+    if number is None:
+        return None
+    return int(number)

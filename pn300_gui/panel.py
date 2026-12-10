@@ -55,6 +55,8 @@ class PN300Panel:
             content_padding=6,
             on_change=self.on_handshake,
         )
+        self.function_button = self.key_button("CV/CC", self.on_function, width=64)
+        self.protection_button = self.key_button("LIMITING", self.on_protection, width=96)
 
     @property
     def state(self):
@@ -329,22 +331,38 @@ class PN300Panel:
             margin=ft.margin.symmetric(horizontal=10),
         )
         status = ft.Container(
-            content=ft.Row(
+            content=ft.Column(
                 [
-                    ft.Text("Port:", size=13, color="#222"),
-                    self.port,
-                    ft.Container(width=16),
-                    ft.Text("Baud:", size=13, color="#222"),
-                    self.baud,
-                    ft.Container(width=16),
-                    self.link_mark,
-                    self.link_text,
+                    ft.Row(
+                        [
+                            ft.Text("Port:", size=13, color="#222"),
+                            self.port,
+                            ft.Text("Baud:", size=13, color="#222"),
+                            self.baud,
+                            ft.Text("Handshake:", size=13, color="#222"),
+                            self.handshake,
+                            self.key_button("Suchen", self.scan_ports, width=72),
+                            self.link_mark,
+                            self.link_text,
+                        ],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    ft.Row(
+                        [
+                            self.function_button,
+                            self.protection_button,
+                            self.key_button("Reset", self.on_reset, width=72),
+                            self.key_button("Sperre", self.on_lock, width=72),
+                        ],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
                 ],
                 spacing=6,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             bgcolor="#ffffff",
-            padding=ft.padding.symmetric(horizontal=10, vertical=4),
+            padding=ft.padding.symmetric(horizontal=10, vertical=6),
             border=ft.border.only(top=ft.BorderSide(1, "#d0d0d0")),
         )
         shell = ft.Container(
@@ -375,10 +393,14 @@ class PN300Panel:
         self.set_led("par", s.mains and s.mode == "PAR")
         self.set_led("remote", s.mains and s.remote)
         self.set_led("out", s.mains and s.output_on)
-        self.set_led("cv_a", s.mains and s.output_on and s.cont_a == "CV")
-        self.set_led("cv_b", s.mains and s.output_on and s.cont_b == "CV")
-        self.set_led("cc_a", s.mains and s.output_on and s.cont_a == "CC")
-        self.set_led("cc_b", s.mains and s.output_on and s.cont_b == "CC")
+        limiting = s.protection == "LIM"
+        self.set_led("cv_a", s.mains and ((s.output_on and s.cont_a == "CV") or (limiting and bool(s.der & 0x01))))
+        self.set_led("cv_b", s.mains and ((s.output_on and s.cont_b == "CV") or (limiting and bool(s.der & 0x10))))
+        self.set_led("cc_a", s.mains and ((s.output_on and s.cont_a == "CC") or (limiting and bool(s.der & 0x02))))
+        self.set_led("cc_b", s.mains and ((s.output_on and s.cont_b == "CC") or (limiting and bool(s.der & 0x20))))
+        protection_label = self.protection_button.content
+        if isinstance(protection_label, ft.Text):
+            protection_label.value = "CUT-OUT" if s.protection == "CUT" else "LIMITING"
         connected = self.device.port_name != "Simulator" and not self.device.last_error
         self.link_mark.bgcolor = "#3cba54" if connected else "#9aa09a"
         if connected:
@@ -454,12 +476,10 @@ class PN300Panel:
         if not self.state.mains:
             return
         s = self.state
-        s.mode = MODES[(MODES.index(s.mode) + 1) % 3]
+        nxt = MODES[(MODES.index(s.mode) + 1) % 3]
         s.edit = None
         s.message = ""
-        if s.mode == "TRACK":
-            s.vb = s.va
-        self.device.set_mode(s.mode)
+        self.device.set_mode(nxt)
         self.refresh()
 
     def on_mem(self, _e) -> None:
@@ -505,7 +525,7 @@ class PN300Panel:
         if not self.state.mains:
             return
         self.device.reset()
-        self.state.message = "RESET"
+        self.state.message = self.state.error or "RESET"
         self.refresh()
 
     def on_lock(self, _e) -> None:
@@ -532,12 +552,12 @@ class PN300Panel:
         s = self.state
         if s.message.startswith("MEMORY"):
             self.device.save(s.mem_slot)
-            s.message = f"SAVED  {s.mem_slot}"
+            s.message = s.error or f"SAVED  {s.mem_slot}"
             self.refresh()
             return
         if s.message.startswith("RECALL"):
             self.device.recall(s.mem_slot)
-            s.message = f"LOADED {s.mem_slot}"
+            s.message = s.error or f"LOADED {s.mem_slot}"
             self.refresh()
             return
         if s.edit is None:
@@ -551,17 +571,9 @@ class PN300Panel:
             return
         if s.edit == "V":
             value = min(max(value, 0.0), V_MAX)
-            if s.channel == "A" or s.mode in ("TRACK", "PAR"):
-                s.va = value
-            if s.channel == "B" or s.mode in ("TRACK", "PAR"):
-                s.vb = value
             self.device.set_voltage(s.channel, value)
         else:
             value = min(max(value, s.i_floor()), s.i_limit())
-            if s.channel == "A" or s.mode == "PAR":
-                s.ia = value
-            if s.channel == "B" or s.mode == "PAR":
-                s.ib = value
             self.device.set_current(s.channel, value)
         s.edit = None
         s.message = ""
@@ -613,10 +625,7 @@ class PN300Panel:
     def on_local(self, _e) -> None:
         if not self.state.mains:
             return
-        if self.state.remote:
-            self.device.set_local()
-        else:
-            self.device.enter_remote()
+        self.device.set_local()
         self.refresh()
 
     def on_out(self, _e) -> None:

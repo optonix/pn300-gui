@@ -38,6 +38,7 @@ class SupplyState:
         self.identity = ""
         self.baudrate = 9600
         self.rtscts = False
+        self.der = 0
 
     def selected_v(self) -> float:
         return self.va if self.channel == "A" else self.vb

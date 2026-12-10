@@ -26,3 +26,8 @@ def parse_error(answer: str) -> tuple[int, str]:
     digits = "".join(ch for ch in text if ch.isdigit())
     code = int(digits) if digits else 0
     return code, ERRORS.get(code, text)
+
+
+def silent_when_limiting(code: int, protection: str) -> bool:
+    """LIMITING zeigt 21 und 22 über die LEDs, nicht als Text."""
+    return protection == "LIM" and code in (21, 22)
