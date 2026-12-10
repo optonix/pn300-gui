@@ -31,10 +31,12 @@ class SupplyState:
         self.protection = "LIM"
         self.edit: str | None = None
         self.draft = ""
-        self.mem_slot = 0
+        self.mem_slot = 1
         self.memories: dict[int, tuple[float, float, float, float, str]] = {}
+        self.adjustment = "INDIRECT"
         self.message = ""
         self.error = ""
+        self.error_code = 0
         self.identity = ""
         self.baudrate = 9600
         self.rtscts = False

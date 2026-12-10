@@ -18,7 +18,7 @@ Flet 1.0 hat `ft.app` entfernt. Das Projekt bleibt deshalb bei `flet==0.28.3`.
 Die Tests prüfen Displayformat, Befehlstexte und die Fehlercodes:
 
 ```bash
-python -m unittest tests/test_protocol.py
+python -m unittest tests/test_protocol.py tests/test_gaps.py tests/test_handbuch.py
 ```
 
 ## Bedienung
@@ -31,23 +31,26 @@ Am Gerät einen COM-Port wählen. Baudrate 1200, 2400, 4800 oder 9600, 8 Datenbi
 
 Beim Öffnen eines Ports geht Device Clear raus, danach das Steuerzeichen für Fernbedienung (HT) und `*CLS`. LOCAL schickt Go To Local (SOH). Sperre schickt Local Lockout (EM), dann reagiert die LOCAL-Taste am Gerät nicht mehr.
 
-ENTER übernimmt Spannung oder Strom für den gewählten Kanal, als eine Zeile `SEL_A;VSET 12.50` beziehungsweise `ISET`. Die Zeile endet mit LF. Antworten kommen mit CR und LF.
+ENTER übernimmt Spannung oder Strom für den gewählten Kanal, als eine Zeile `SEL_A;VSET 12.50` beziehungsweise `ISET`. Die Zeile endet mit LF. Antworten kommen mit CR und LF. Ist die Zeile länger als 64 Zeichen, verwirft der Simulator sie und meldet Code 181.
 
-OUT A/B schickt `OUT_ON` oder `OUT_OFF` und fragt `OUT?` ab. Bei eingeschaltetem Ausgang zeigt das Display die Messwerte aus `VOUT?` und `IOUT?`, sonst die Sollwerte. Die CV- und CC-LEDs folgen `CONT?`.
+OUT A/B schickt `OUT_ON` oder `OUT_OFF` und fragt `OUT?` ab. Bei eingeschaltetem Ausgang zeigt das Display die Messwerte aus `VOUT?` und `IOUT?`, sonst die Sollwerte. Die CV- und CC-LEDs leuchten grün in der aktiven Funktionsart und rot, wenn der Sollwert nicht erreicht wird. REMOTE leuchtet rot.
 
-CV/CC und Schutz sitzen in der unteren Zeile, weil das Frontpanel dafür keine eigene Taste hat. Schutz wechselt zwischen LIMITING und CUT-OUT. Reset schickt `*RST`. SYST fragt `*IDN?` ab und zeigt die Kennung im Display.
+MODE öffnet die Untermenüs OPERATION, CONTROL, ADJUSTMENT und PROTECTION. Pfeil hoch und runter blättern, ENTER übernimmt, ESC verwirft. CV/CC und Schutz liegen zusätzlich in der unteren Zeile. ADJUSTMENT schaltet DIRECT und INDIRECT. DIRECT schreibt den Wert sofort an den Ausgang, ESC liest dort die Messwerte. INDIRECT übernimmt erst mit ENTER. Beim Spannungseditor steht SET in der Funktionsart CV und LIM in CC, beim Strom umgekehrt. Links und rechts bewegen den Cursor, hoch und runter ändern die Stelle. Gehaltene Tasten wiederholen die Eingabe.
 
-MEM öffnet den Speicher. Pfeil hoch und runter wählen Platz 0 bis 5, ein zweites MEM wechselt von Speichern auf Laden. ENTER schickt `*SAV` oder `*RCL`. Das Gerät hat sechs Plätze, nicht acht.
+Reset schickt `*RST`. SYST stellt die RS-232-Schnittstelle ein: Rate und Protokoll, ohne GPIB. MEM zeigt STORE oder LOAD, die Plätze 1 bis 5 und die Frage `Are you sure?`. Fernsteuern kann weiterhin die Plätze 0 bis 5 mit `*SAV` und `*RCL`.
 
-Nach jedem Befehl kommt `ERR?`. Der Text steht unten, zum Beispiel Stromgrenze, Spannungsgrenze, Local oder ein unbekannter Befehl. Bei der Schutzart LIMITING meldet das Gerät die Grenzen 21 und 22 nicht als Text, sondern über die LEDs.
+Nach jedem Befehl kommt erst DCL, dann `ERR?`. Der deutsche Text steht unten. Auf dem Display erscheinen `Exceeded I limit`, `Exceeded V limit`, `Unit overheated` und `Load failed`. Bei LIMITING bleiben 21 und 22 Text aus und gehen über die LEDs.
 
-Quelle C ist fest 5 V / 2 A und hat keine Fernsteuerbefehle.
+Der Netzschalter führt den Einschalttest und schaltet die Fernbedienung aus. Ein bestandener Test holt die letzten Werte zurück, die Ausgänge bleiben aus. Bei Battery Error stehen 0,00 V und 0,001 A. `*TST?` liefert 0 oder 1.
+
+Quelle C ist fest 5 V / 2 A und hat keine Fernsteuerbefehle. Unbekannte Befehle melden 151, Werte außerhalb des Bereichs 134. `*CLS` und `*RST` löschen ESE, SRE und STB. `*RST` setzt das Power-On-Bit.
 
 ## Aufbau
 
 ```
 main.py              Fenster starten
 pn300_gui/panel.py   Frontpanel und untere Zeile
+pn300_gui/menu.py    Menüs MODE, SYST und MEM
 pn300_gui/display.py die zwei Zeilen, je 16 Zeichen
 pn300_gui/ports.py   COM-Ports
 pn300/model.py       Kanäle, Betriebsart, Speicher

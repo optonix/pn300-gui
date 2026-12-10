@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pn300 import protocol
-from pn300.errors import parse_error, silent_when_limiting
+from pn300.errors import display_lines, parse_error, silent_when_limiting
 from pn300.model import V_MAX, SupplyState
 from pn300.simulator import Simulator
 from pn300.transport import SerialTransport
@@ -69,17 +69,25 @@ class Device:
         """Abfrage nach einem Stellbefehl. Eine leere Antwort löscht dessen Fehler nicht."""
         kept_error = self.state.error
         kept_last = self.last_error
+        kept_code = self.state.error_code
         answer = self._ask(command)
         if kept_error and not self.state.error:
             self.state.error = kept_error
             self.last_error = kept_last or kept_error
+            self.state.error_code = kept_code
         return answer
+
+    def _read_error(self) -> tuple[int, str]:
+        # Abschnitt 7.3.3: vor ERR? kommt DCL, sonst kann die Abfrage selbst einen Fehler erzeugen.
+        self._send(protocol.DCL)
+        return parse_error(self._send(protocol.error_query()))
 
     def check_error(self) -> str:
         texts: list[str] = []
         saw_limit = False
+        shown_code = 0
         for _ in range(2):
-            code, text = parse_error(self._send("ERR?"))
+            code, text = self._read_error()
             if code == 0 and not text:
                 break
             if silent_when_limiting(code, self.state.protection):
@@ -87,10 +95,13 @@ class Device:
                 continue
             if text:
                 texts.append(text)
+                if display_lines(code) or not shown_code:
+                    shown_code = code
         if saw_limit:
             self._read_der()
         shown = " ".join(texts)
         self.state.error = shown
+        self.state.error_code = shown_code if shown else 0
         if shown:
             self.last_error = shown
         return shown
@@ -99,9 +110,10 @@ class Device:
         value = protocol.parse_der(self._send(protocol.device_error_query()))
         if value is not None:
             self.state.der = value
-        code, text = parse_error(self._send("ERR?"))
+        code, text = self._read_error()
         if text and not silent_when_limiting(code, self.state.protection):
             self.state.error = text
+            self.state.error_code = code
             self.last_error = text
 
     def _remember(self, current: float | None, previous: float) -> float:
@@ -248,7 +260,14 @@ class Device:
 
     def recall(self, slot: int) -> None:
         self._ask(protocol.recall_preset(slot))
+        failed = self.state.error_code
+        text = self.state.error
+        last = self.last_error
         self.poll()
+        if failed:
+            self.state.error_code = failed
+            self.state.error = text
+            self.last_error = last
 
     def reset(self) -> None:
         self._ask(protocol.reset_command())

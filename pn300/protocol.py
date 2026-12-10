@@ -15,10 +15,8 @@ BAUD_RATES = (1200, 2400, 4800, 9600)
 
 
 def join_commands(*commands: str) -> str:
-    line = ";".join(command for command in commands if command)
-    if len(line) > LINE_LIMIT:
-        raise ValueError(f"Befehlszeile länger als {LINE_LIMIT} Zeichen")
-    return line
+    """Fügt eine Befehlszeile. Länger als 64 Zeichen schickt das Gerät mit Code 181 zurück."""
+    return ";".join(command for command in commands if command)
 
 
 def select_channel(channel: str) -> str:

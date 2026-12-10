@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import threading
+
 import flet as ft
 
 from pn300.device import Device
-from pn300.model import MODES, V_MAX
+from pn300.errors import display_lines, silent_when_limiting
+from pn300.model import V_MAX
 from pn300.protocol import BAUD_RATES
-from pn300_gui.display import fit16, reading
+from pn300.simulator import Simulator
+from pn300_gui.display import cursor_mark, fit16, reading
+from pn300_gui.menu import FrontMenu
 from pn300_gui.ports import list_serial_ports
+
+POWER_UNITS = ("CPU", "ROM", "RAM", "KEY", "BATTERY", "DISPLAY")
 
 FACE = "#eceae4"
 INK = "#1c2430"
@@ -57,6 +64,16 @@ class PN300Panel:
         )
         self.function_button = self.key_button("CV/CC", self.on_function, width=64)
         self.protection_button = self.key_button("LIMITING", self.on_protection, width=96)
+        self.menu = FrontMenu()
+        self.banner: tuple[str, str] | None = None
+        self.power_log: list[tuple[str, str]] = []
+        self.show_measured = False
+        self.cursor = 0
+        self.step_delay = 0.35
+        self._repeat_token = 0
+        self._power_token = 0
+        self._timers: list[threading.Timer] = []
+        self._retained: dict | None = None
 
     @property
     def state(self):
@@ -74,25 +91,53 @@ class PN300Panel:
         self.leds[key] = dot
         return dot
 
-    def set_led(self, key: str, lit: bool) -> None:
+    def set_led(self, key: str, lit: bool, color: str | None = None) -> None:
         dot = self.leds[key]
-        dot.bgcolor = dot.data if lit else "#8d8d8d"
+        if not lit:
+            dot.bgcolor = "#8d8d8d"
+            return
+        dot.bgcolor = color or dot.data
 
-    def key_button(self, label: str, on_click, width: int = 58, height: int = 32) -> ft.ElevatedButton:
-        return ft.ElevatedButton(
-            content=ft.Text(label, size=12, weight=ft.FontWeight.W_600, color=KEY_INK),
-            width=width,
-            height=height,
-            style=ft.ButtonStyle(
+    def _later(self, action, delay: float) -> None:
+        if delay <= 0:
+            action()
+            return
+        timer = threading.Timer(delay, action)
+        timer.daemon = True
+        self._timers.append(timer)
+        timer.start()
+
+    def _arm_repeat(self, action) -> None:
+        self._repeat_token += 1
+        token = self._repeat_token
+
+        def tick() -> None:
+            if token != self._repeat_token:
+                return
+            action(None)
+            self._later(tick, 0.12)
+
+        action(None)
+        self._later(tick, 0.45)
+
+    def _stop_repeat(self, _e=None) -> None:
+        self._repeat_token += 1
+
+    def key_button(self, label: str, on_click, width: int = 58, height: int = 32) -> ft.GestureDetector:
+        # Gehaltene Taste wiederholt die Eingabe, wie vor Abschnitt 6 beschrieben.
+        return ft.GestureDetector(
+            on_tap_down=lambda _e: self._arm_repeat(on_click),
+            on_tap_up=self._stop_repeat,
+            on_pan_end=self._stop_repeat,
+            content=ft.Container(
+                content=ft.Text(label, size=12, weight=ft.FontWeight.W_600, color=KEY_INK),
+                width=width,
+                height=height,
                 bgcolor=KEY,
-                color=KEY_INK,
-                overlay_color="#c0c0c0",
-                shape=ft.RoundedRectangleBorder(radius=3),
-                side=ft.BorderSide(1, "#9a9a9a"),
-                padding=0,
-                elevation=1,
+                border_radius=3,
+                border=ft.border.all(1, "#9a9a9a"),
+                alignment=ft.alignment.center,
             ),
-            on_click=on_click,
         )
 
     def group(self, title: str, body: ft.Control, width: int) -> ft.Container:
@@ -219,7 +264,7 @@ class PN300Panel:
                     width=SOCKET_W,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                self.output_row("⊥", "5V", "2A"),
+                self.output_row("C", "5V", "2A"),
             ],
             spacing=6,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -279,7 +324,7 @@ class PN300Panel:
         remote_block = ft.Column(
             [
                 ft.Text("REMOTE", size=11, color="#555"),
-                self.led("remote", "#d7a21a"),
+                self.led("remote", "#e23b3b"),
                 self.key_button("LOCAL", self.on_local, width=72),
             ],
             spacing=6,
@@ -393,12 +438,11 @@ class PN300Panel:
         self.set_led("par", s.mains and s.mode == "PAR")
         self.set_led("remote", s.mains and s.remote)
         self.set_led("out", s.mains and s.output_on)
-        limiting = s.protection == "LIM"
-        self.set_led("cv_a", s.mains and ((s.output_on and s.cont_a == "CV") or (limiting and bool(s.der & 0x01))))
-        self.set_led("cv_b", s.mains and ((s.output_on and s.cont_b == "CV") or (limiting and bool(s.der & 0x10))))
-        self.set_led("cc_a", s.mains and ((s.output_on and s.cont_a == "CC") or (limiting and bool(s.der & 0x02))))
-        self.set_led("cc_b", s.mains and ((s.output_on and s.cont_b == "CC") or (limiting and bool(s.der & 0x20))))
-        protection_label = self.protection_button.content
+        self._set_regulation("cv_a", s.mains and s.output_on and s.cont_a == "CV", s.mains and bool(s.der & 0x01))
+        self._set_regulation("cv_b", s.mains and s.output_on and s.cont_b == "CV", s.mains and bool(s.der & 0x10))
+        self._set_regulation("cc_a", s.mains and s.output_on and s.cont_a == "CC", s.mains and bool(s.der & 0x02))
+        self._set_regulation("cc_b", s.mains and s.output_on and s.cont_b == "CC", s.mains and bool(s.der & 0x20))
+        protection_label = self.protection_button.content.content
         if isinstance(protection_label, ft.Text):
             protection_label.value = "CUT-OUT" if s.protection == "CUT" else "LIMITING"
         connected = self.device.port_name != "Simulator" and not self.device.last_error
@@ -411,27 +455,59 @@ class PN300Panel:
             self.link_text.value = "Simulator"
         self.page.update()
 
+    def _set_regulation(self, key: str, active: bool, fault: bool) -> None:
+        # Grün in der aktiven Funktionsart, rot wenn der Sollwert nicht erreicht wird.
+        if fault:
+            self.set_led(key, True, "#e23b3b")
+        elif active:
+            self.set_led(key, True, "#43c45a")
+        else:
+            self.set_led(key, False)
+
     def _line1(self) -> str:
-        s = self.state
-        if s.message:
-            return s.message
-        if s.edit == "V":
-            return f"VOLTAGE_{s.channel}"
-        if s.edit == "I":
-            return f"CURRENT_{s.channel}"
-        volts = s.measured_va if s.output_on else s.va
-        amps = s.measured_ia if s.output_on else s.ia
-        return reading(volts, amps)
+        return self._lines()[0]
 
     def _line2(self) -> str:
+        return self._lines()[1]
+
+    def _lines(self) -> tuple[str, str]:
         s = self.state
+        if self.banner:
+            return self.banner
+        menu = self.menu.lines(s)
+        if menu:
+            return menu
+        if s.edit == "V":
+            return f"VOLTAGE_{s.channel}", self._edit_line()
+        if s.edit == "I":
+            return f"CURRENT_{s.channel}", self._edit_line()
         if s.message:
-            return ""
-        if s.edit in ("V", "I"):
-            return f"  SET:[{s.draft:>7}]"
-        volts = s.measured_vb if s.output_on else s.vb
-        amps = s.measured_ib if s.output_on else s.ib
-        return reading(volts, amps)
+            return s.message, ""
+        shown = self._error_lines()
+        if shown:
+            return shown
+        measured = self.show_measured or s.output_on
+        if measured:
+            return reading(s.measured_va, s.measured_ia), reading(s.measured_vb, s.measured_ib)
+        return reading(s.va, s.ia), reading(s.vb, s.ib)
+
+    def _edit_line(self) -> str:
+        s = self.state
+        cont = s.cont_a if s.channel == "A" else s.cont_b
+        if s.edit == "V":
+            label = "SET" if cont == "CV" else "LIM"
+        else:
+            label = "SET" if cont == "CC" else "LIM"
+        return f"{label} :[{cursor_mark(s.draft, self.cursor)}]"
+
+    def _error_lines(self) -> tuple[str, str] | None:
+        s = self.state
+        if silent_when_limiting(s.error_code, s.protection):
+            return None
+        return display_lines(s.error_code)
+
+    def _busy(self) -> bool:
+        return self.banner is not None
 
     def scan_ports(self, _e=None) -> None:
         found = list_serial_ports()
@@ -447,57 +523,148 @@ class PN300Panel:
         self.state.message = ""
         self.refresh()
 
-    def toggle_mains(self, _e) -> None:
-        self.state.mains = not self.state.mains
-        if not self.state.mains:
-            self.state.output_on = False
-            self.state.edit = None
-            self.state.message = ""
+    def toggle_mains(self, _e=None) -> None:
+        if self.state.mains:
+            self._power_off()
+        else:
+            self._power_on()
+        self.refresh()
+
+    def _snapshot(self) -> dict:
+        state = self.state
+        link = self.device._link
+        return {
+            "va": state.va,
+            "ia": state.ia,
+            "vb": state.vb,
+            "ib": state.ib,
+            "mode": state.mode,
+            "cont_a": state.cont_a,
+            "cont_b": state.cont_b,
+            "protection": state.protection,
+            "adjustment": state.adjustment,
+            "baudrate": state.baudrate,
+            "rtscts": state.rtscts,
+            "channel": state.channel,
+            "asked_a": link.asked_cc_a if isinstance(link, Simulator) else state.cont_a == "CC",
+            "asked_b": link.asked_cc_b if isinstance(link, Simulator) else state.cont_b == "CC",
+        }
+
+    def _power_off(self) -> None:
+        self._power_token += 1
+        self._stop_repeat()
+        self._retained = self._snapshot()
+        self.banner = None
+        self.menu.close()
+        self.state.edit = None
+        self.state.message = ""
+        self.show_measured = False
+        if self.state.output_on or self.state.remote:
             self.device.set_output(False)
-        self.refresh()
+        self.device.set_local()
+        self.state.mains = False
+        self.state.output_on = False
+        self.state.remote = False
+        self.state.lockout = False
 
-    def on_v(self, _e) -> None:
-        if not self.state.mains:
+    def _failed_units(self) -> set[str]:
+        link = self.device._link
+        if isinstance(link, Simulator):
+            return set(link.failed_units)
+        return set()
+
+    def _power_on(self) -> None:
+        self._power_token += 1
+        token = self._power_token
+        self.state.mains = True
+        self.power_log = []
+        self._power_step(0, token)
+
+    def _power_step(self, index: int, token: int) -> None:
+        if token != self._power_token or not self.state.mains:
             return
+        failed = self._failed_units()
+        if index >= len(POWER_UNITS):
+            self.banner = None
+            self._finish_power_on("BATTERY" in failed)
+            self.refresh()
+            return
+        unit = POWER_UNITS[index]
+        bad = unit in failed
+        lines = (f"Testing: {unit}", "........Error" if bad else ".......Passed")
+        self.power_log.append(lines)
+        self.banner = lines
+        self.refresh()
+        if bad and unit != "BATTERY":
+            return
+        self._later(lambda: self._power_step(index + 1, token), self.step_delay)
+
+    def _finish_power_on(self, battery_failed: bool) -> None:
+        link = self.device._link
+        if isinstance(link, Simulator):
+            link.power_up(self._retained, battery_failed)
+        else:
+            self.device.poll()
+        self.state.output_on = False
+        self.state.remote = False
+        self.state.lockout = False
+        self.baud.value = str(self.state.baudrate)
+        self.handshake.value = "RTS/CTS" if self.state.rtscts else "keines"
+
+    def _home(self) -> None:
+        self.menu.close()
+        self.state.edit = None
+        self.state.message = ""
+        self.show_measured = False
+
+    def on_v(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
+            return
+        self.menu.close()
+        self.state.message = ""
+        self.show_measured = False
         self.state.edit = "V"
-        self.state.message = ""
         self.state.draft = f"{self.state.selected_v():5.2f}"
+        self.cursor = self._last_digit()
         self.refresh()
 
-    def on_i(self, _e) -> None:
-        if not self.state.mains:
+    def on_i(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
-        self.state.edit = "I"
+        self.menu.close()
         self.state.message = ""
+        self.show_measured = False
+        self.state.edit = "I"
         self.state.draft = f"{self.state.selected_i():5.3f}"
+        self.cursor = self._last_digit()
         self.refresh()
 
-    def on_mode(self, _e) -> None:
-        if not self.state.mains:
-            return
-        s = self.state
-        nxt = MODES[(MODES.index(s.mode) + 1) % 3]
-        s.edit = None
-        s.message = ""
-        self.device.set_mode(nxt)
-        self.refresh()
-
-    def on_mem(self, _e) -> None:
-        if not self.state.mains:
+    def on_mode(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
         self.state.edit = None
-        if self.state.message.startswith("MEMORY"):
-            self.state.message = f"RECALL {self.state.mem_slot}"
-        else:
-            self.state.message = f"MEMORY {self.state.mem_slot}"
+        self.state.message = ""
+        self.show_measured = False
+        self.menu.open_mode()
         self.refresh()
 
-    def on_syst(self, _e) -> None:
-        if not self.state.mains:
+    def on_mem(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
+            return
+        self.state.edit = None
+        self.state.message = ""
+        self.show_measured = False
+        self.menu.open_mem()
+        self.refresh()
+
+    def on_syst(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
         self.scan_ports()
-        identity = self.device.identify() or self.device.port_name
-        self.state.message = identity[:16]
+        self.state.edit = None
+        self.state.message = ""
+        self.show_measured = False
+        self.menu.open_syst()
         self.refresh()
 
     def on_baud(self, e) -> None:
@@ -508,128 +675,210 @@ class PN300Panel:
         self.device.use_port(self.device.port_name, rtscts=e.control.value == "RTS/CTS")
         self.refresh()
 
-    def on_function(self, _e) -> None:
-        if not self.state.mains:
+    def on_function(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
         kind = "CC" if (self.state.cont_a if self.state.channel == "A" else self.state.cont_b) == "CV" else "CV"
         self.device.set_function(kind)
         self.refresh()
 
-    def on_protection(self, _e) -> None:
-        if not self.state.mains:
+    def on_protection(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
         self.device.set_protection("CUT" if self.state.protection == "LIM" else "LIM")
         self.refresh()
 
-    def on_reset(self, _e) -> None:
-        if not self.state.mains:
+    def on_reset(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
         self.device.reset()
         self.state.message = self.state.error or "RESET"
         self.refresh()
 
-    def on_lock(self, _e) -> None:
-        if not self.state.mains:
+    def on_lock(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
         self.device.lock_local()
         self.refresh()
 
-    def on_ab(self, _e) -> None:
+    def on_ab(self, _e=None) -> None:
         s = self.state
-        if not s.mains or s.mode == "PAR":
+        if not s.mains or s.mode == "PAR" or self._busy():
             return
         s.channel = "B" if s.channel == "A" else "A"
         s.message = ""
         if s.edit == "V":
             s.draft = f"{s.selected_v():5.2f}"
+            self.cursor = self._last_digit()
         elif s.edit == "I":
             s.draft = f"{s.selected_i():5.3f}"
+            self.cursor = self._last_digit()
         self.refresh()
 
-    def on_enter(self, _e) -> None:
-        if not self.state.mains:
+    def on_enter(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
+        if self.menu.screen:
+            action = self.menu.enter(self.state)
+            self._apply_menu(action)
+            self.refresh()
+            return
+        if self.state.edit is None:
+            return
+        self._commit_draft()
+        if self.state.edit is not None:
+            self.state.edit = None
+            self.state.message = ""
+        self.refresh()
+
+    def _apply_menu(self, action: str | None) -> None:
+        if not action:
+            return
+        kind, _, value = action.partition(":")
+        if kind == "mode":
+            self.device.set_mode(value)
+        elif kind == "cont":
+            self.device.set_function(value)
+        elif kind == "adj":
+            self.state.adjustment = value
+        elif kind == "prot":
+            self.device.set_protection(value)
+        elif kind == "baud":
+            self.baud.value = value
+            self.on_baud(type("E", (), {"control": self.baud})())
+        elif kind == "hs":
+            self.handshake.value = "RTS/CTS" if value == "1" else "keines"
+            self.on_handshake(type("E", (), {"control": self.handshake})())
+        elif kind == "save":
+            self.state.mem_slot = int(value)
+            self.device.save(int(value))
+        elif kind == "load":
+            self.state.mem_slot = int(value)
+            self.device.recall(int(value))
+            if self.state.error_code == 96:
+                self.state.message = ""
+
+    def _commit_draft(self) -> None:
         s = self.state
-        if s.message.startswith("MEMORY"):
-            self.device.save(s.mem_slot)
-            s.message = s.error or f"SAVED  {s.mem_slot}"
-            self.refresh()
-            return
-        if s.message.startswith("RECALL"):
-            self.device.recall(s.mem_slot)
-            s.message = s.error or f"LOADED {s.mem_slot}"
-            self.refresh()
-            return
-        if s.edit is None:
-            return
         try:
             value = float(s.draft)
         except ValueError:
             s.message = "EINGABE FEHLER"
             s.edit = None
-            self.refresh()
             return
         if s.edit == "V":
             value = min(max(value, 0.0), V_MAX)
             self.device.set_voltage(s.channel, value)
-        else:
+            s.draft = f"{s.selected_v():5.2f}"
+        elif s.edit == "I":
             value = min(max(value, s.i_floor()), s.i_limit())
             self.device.set_current(s.channel, value)
-        s.edit = None
-        s.message = ""
-        self.refresh()
+            s.draft = f"{s.selected_i():5.3f}"
 
-    def on_esc(self, _e) -> None:
+    def on_esc(self, _e=None) -> None:
+        if not self.state.mains:
+            return
+        if self.menu.screen:
+            self.menu.close()
+            self.refresh()
+            return
+        if self.state.adjustment == "DIRECT":
+            self.device.poll()
+            self.state.edit = None
+            self.state.message = ""
+            self.show_measured = True
+            self.refresh()
+            return
         self.state.edit = None
         self.state.message = ""
+        self.show_measured = False
         self.refresh()
 
-    def _nudge(self, delta: float) -> None:
-        s = self.state
-        if not s.mains or s.edit is None:
+    def _digits(self) -> list[int]:
+        return [index for index, char in enumerate(self.state.draft) if char.isdigit()]
+
+    def _last_digit(self) -> int:
+        places = self._digits()
+        return places[-1] if places else 0
+
+    def _move_cursor(self, delta: int) -> None:
+        places = self._digits()
+        if not places:
             return
+        if self.cursor not in places:
+            self.cursor = min(places, key=lambda place: abs(place - self.cursor))
+        index = places.index(self.cursor) + delta
+        index = max(0, min(len(places) - 1, index))
+        self.cursor = places[index]
+
+    def _bump_digit(self, delta: int) -> None:
+        s = self.state
+        places = self._digits()
+        if not places:
+            return
+        if self.cursor not in places:
+            self.cursor = places[-1]
+        dot = s.draft.find(".")
+        if dot >= 0 and self.cursor > dot:
+            weight = 10 ** (dot - self.cursor)
+        elif dot >= 0:
+            weight = 10 ** (dot - self.cursor - 1)
+        else:
+            weight = 10 ** (len(s.draft) - self.cursor - 1)
         try:
             value = float(s.draft)
         except ValueError:
             value = 0.0
-        step = 0.01 if s.edit == "V" else 0.001
-        limit = V_MAX if s.edit == "V" else s.i_limit()
-        value = min(max(value + delta * step, 0.0), limit)
-        s.draft = f"{value:5.2f}" if s.edit == "V" else f"{value:5.3f}"
+        if s.edit == "V":
+            value = min(max(value + delta * weight, 0.0), V_MAX)
+            s.draft = f"{value:5.2f}"
+        else:
+            value = min(max(value + delta * weight, s.i_floor()), s.i_limit())
+            s.draft = f"{value:5.3f}"
+        prefer = self.cursor
+        if prefer not in self._digits() and self._digits():
+            self.cursor = min(self._digits(), key=lambda place: abs(place - prefer))
+        if s.adjustment == "DIRECT":
+            self._commit_draft()
+
+    def on_up(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
+            return
+        if self.menu.screen:
+            self.menu.up(self.state)
+            self.refresh()
+            return
+        self._bump_digit(1)
+
+    def on_down(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
+            return
+        if self.menu.screen:
+            self.menu.down(self.state)
+            self.refresh()
+            return
+        self._bump_digit(-1)
+
+    def on_left(self, _e=None) -> None:
+        if not self.state.mains or self._busy() or self.state.edit is None:
+            return
+        self._move_cursor(-1)
         self.refresh()
 
-    def on_up(self, _e) -> None:
-        if self.state.message.startswith(("MEMORY", "RECALL")):
-            self.state.mem_slot = 0 if self.state.mem_slot == 5 else self.state.mem_slot + 1
-            prefix = "RECALL" if self.state.message.startswith("RECALL") else "MEMORY"
-            self.state.message = f"{prefix} {self.state.mem_slot}"
-            self.refresh()
+    def on_right(self, _e=None) -> None:
+        if not self.state.mains or self._busy() or self.state.edit is None:
             return
-        self._nudge(1)
+        self._move_cursor(1)
+        self.refresh()
 
-    def on_down(self, _e) -> None:
-        if self.state.message.startswith(("MEMORY", "RECALL")):
-            self.state.mem_slot = 5 if self.state.mem_slot == 0 else self.state.mem_slot - 1
-            prefix = "RECALL" if self.state.message.startswith("RECALL") else "MEMORY"
-            self.state.message = f"{prefix} {self.state.mem_slot}"
-            self.refresh()
-            return
-        self._nudge(-1)
-
-    def on_left(self, _e) -> None:
-        self._nudge(-10)
-
-    def on_right(self, _e) -> None:
-        self._nudge(10)
-
-    def on_local(self, _e) -> None:
-        if not self.state.mains:
+    def on_local(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
         self.device.set_local()
         self.refresh()
 
-    def on_out(self, _e) -> None:
-        if not self.state.mains:
+    def on_out(self, _e=None) -> None:
+        if not self.state.mains or self._busy():
             return
         self.state.output_on = self.device.set_output(not self.state.output_on)
         self.state.message = ""

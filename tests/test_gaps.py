@@ -119,9 +119,10 @@ class DeviceBehavior(unittest.TestCase):
         for command in ("*TST?", "*WAI", "*OPC", "*OPC?", "*ESR?", "*ESE?", "*ESE 0", "*STB?", "*SRE?", "*SRE 0"):
             self.assertIn(command, sent, command)
         for index, command in enumerate(sent):
-            if command == "ERR?":
+            if command in ("ERR?", protocol.DCL):
                 continue
-            self.assertEqual(sent[index + 1], "ERR?", command)
+            self.assertEqual(sent[index + 1], protocol.DCL, command)
+            self.assertEqual(sent[index + 2], "ERR?", command)
         device._link.sent.clear()
         device.poll()
         polled = commands(device)

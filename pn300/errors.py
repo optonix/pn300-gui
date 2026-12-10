@@ -31,3 +31,16 @@ def parse_error(answer: str) -> tuple[int, str]:
 def silent_when_limiting(code: int, protection: str) -> bool:
     """LIMITING zeigt 21 und 22 über die LEDs, nicht als Text."""
     return protection == "LIM" and code in (21, 22)
+
+
+# Abschnitte 6.5 und 6.7: diese Texte stehen auf dem Display, nicht in der Statuszeile.
+DISPLAY_LINES = {
+    21: ("Error", "Exceeded I limit"),
+    22: ("Error", "Exceeded V limit"),
+    91: ("Warning", "Unit overheated"),
+    96: ("Error", "Load failed"),
+}
+
+
+def display_lines(code: int) -> tuple[str, str] | None:
+    return DISPLAY_LINES.get(code)
