@@ -9,3 +9,10 @@ def fit16(text: str) -> str:
 
 def reading(volts: float, amps: float) -> str:
     return f"{volts:5.2f}V {amps:6.3f}A"
+
+
+def cursor_mark(text: str, cursor: int) -> str:
+    """Senkrechter Strich vor der Stelle, die die Cursortasten ändern."""
+    if cursor < 0 or cursor >= len(text):
+        return text
+    return text[:cursor] + "|" + text[cursor:]
