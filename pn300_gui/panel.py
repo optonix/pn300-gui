@@ -68,6 +68,7 @@ class PN300Panel:
         self.banner: tuple[str, str] | None = None
         self.power_log: list[tuple[str, str]] = []
         self.show_measured = False
+        self.last_edit = "V"
         self.cursor = 0
         self.step_delay = 0.35
         self._repeat_token = 0
@@ -123,12 +124,12 @@ class PN300Panel:
     def _stop_repeat(self, _e=None) -> None:
         self._repeat_token += 1
 
-    def key_button(self, label: str, on_click, width: int = 58, height: int = 32) -> ft.GestureDetector:
+    def key_button(self, label: str, on_click, width: int = 58, height: int = 32, repeat: bool = True) -> ft.GestureDetector:
         # Gehaltene Taste wiederholt die Eingabe, wie vor Abschnitt 6 beschrieben.
         return ft.GestureDetector(
-            on_tap_down=lambda _e: self._arm_repeat(on_click),
-            on_tap_up=self._stop_repeat,
-            on_pan_end=self._stop_repeat,
+            on_tap_down=(lambda _e: self._arm_repeat(on_click)) if repeat else on_click,
+            on_tap_up=self._stop_repeat if repeat else None,
+            on_pan_end=self._stop_repeat if repeat else None,
             content=ft.Container(
                 content=ft.Text(label, size=12, weight=ft.FontWeight.W_600, color=KEY_INK),
                 width=width,
@@ -272,7 +273,7 @@ class PN300Panel:
         power = ft.Column(
             [
                 ft.Text("I  O", size=11, color="#666"),
-                self.key_button("", self.toggle_mains, width=36, height=28),
+                self.key_button("", self.toggle_mains, width=36, height=28, repeat=False),
             ],
             spacing=2,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -445,12 +446,12 @@ class PN300Panel:
         protection_label = self.protection_button.content.content
         if isinstance(protection_label, ft.Text):
             protection_label.value = "CUT-OUT" if s.protection == "CUT" else "LIMITING"
-        connected = self.device.port_name != "Simulator" and not self.device.last_error
+        connected = self.device.port_name != "Simulator" and not self.device.transport_error
         self.link_mark.bgcolor = "#3cba54" if connected else "#9aa09a"
-        if connected:
-            self.link_text.value = "Connected"
-        elif self.device.last_error:
+        if self.device.last_error:
             self.link_text.value = self.device.last_error[:42]
+        elif connected:
+            self.link_text.value = "Connected"
         else:
             self.link_text.value = "Simulator"
         self.page.update()
@@ -559,9 +560,10 @@ class PN300Panel:
         self.state.edit = None
         self.state.message = ""
         self.show_measured = False
-        if self.state.output_on or self.state.remote:
+        if self.state.output_on and self.state.remote:
             self.device.set_output(False)
-        self.device.set_local()
+        if self.state.remote:
+            self.device.set_local()
         self.state.mains = False
         self.state.output_on = False
         self.state.remote = False
@@ -624,7 +626,8 @@ class PN300Panel:
         self.state.message = ""
         self.show_measured = False
         self.state.edit = "V"
-        self.state.draft = f"{self.state.selected_v():5.2f}"
+        self.last_edit = "V"
+        self.state.draft = f"{self.state.selected_v():05.2f}"
         self.cursor = self._last_digit()
         self.refresh()
 
@@ -635,7 +638,8 @@ class PN300Panel:
         self.state.message = ""
         self.show_measured = False
         self.state.edit = "I"
-        self.state.draft = f"{self.state.selected_i():5.3f}"
+        self.last_edit = "I"
+        self.state.draft = f"{self.state.selected_i():05.3f}"
         self.cursor = self._last_digit()
         self.refresh()
 
@@ -708,10 +712,10 @@ class PN300Panel:
         s.channel = "B" if s.channel == "A" else "A"
         s.message = ""
         if s.edit == "V":
-            s.draft = f"{s.selected_v():5.2f}"
+            s.draft = f"{s.selected_v():05.2f}"
             self.cursor = self._last_digit()
         elif s.edit == "I":
-            s.draft = f"{s.selected_i():5.3f}"
+            s.draft = f"{s.selected_i():05.3f}"
             self.cursor = self._last_digit()
         self.refresh()
 
@@ -769,11 +773,11 @@ class PN300Panel:
         if s.edit == "V":
             value = min(max(value, 0.0), V_MAX)
             self.device.set_voltage(s.channel, value)
-            s.draft = f"{s.selected_v():5.2f}"
+            s.draft = f"{s.selected_v():05.2f}"
         elif s.edit == "I":
             value = min(max(value, s.i_floor()), s.i_limit())
             self.device.set_current(s.channel, value)
-            s.draft = f"{s.selected_i():5.3f}"
+            s.draft = f"{s.selected_i():05.3f}"
 
     def on_esc(self, _e=None) -> None:
         if not self.state.mains:
@@ -831,10 +835,10 @@ class PN300Panel:
             value = 0.0
         if s.edit == "V":
             value = min(max(value + delta * weight, 0.0), V_MAX)
-            s.draft = f"{value:5.2f}"
+            s.draft = f"{value:05.2f}"
         else:
             value = min(max(value + delta * weight, s.i_floor()), s.i_limit())
-            s.draft = f"{value:5.3f}"
+            s.draft = f"{value:05.3f}"
         prefer = self.cursor
         if prefer not in self._digits() and self._digits():
             self.cursor = min(self._digits(), key=lambda place: abs(place - prefer))
@@ -848,6 +852,8 @@ class PN300Panel:
             self.menu.up(self.state)
             self.refresh()
             return
+        if self.state.edit is None:
+            return
         self._bump_digit(1)
 
     def on_down(self, _e=None) -> None:
@@ -856,6 +862,8 @@ class PN300Panel:
         if self.menu.screen:
             self.menu.down(self.state)
             self.refresh()
+            return
+        if self.state.edit is None:
             return
         self._bump_digit(-1)
 
@@ -882,4 +890,10 @@ class PN300Panel:
             return
         self.state.output_on = self.device.set_output(not self.state.output_on)
         self.state.message = ""
+        if self.state.adjustment == "DIRECT" and self.state.output_on and not self.state.error_code:
+            if self.last_edit == "I":
+                self.on_i()
+            else:
+                self.on_v()
+            return
         self.refresh()

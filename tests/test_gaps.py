@@ -171,6 +171,50 @@ class DeviceBehavior(unittest.TestCase):
         self.assertFalse(device.state.output_on)
         self.assertIn("Spannungsgrenze", device.state.error)
 
+    def test_cut_out_on_output_enable_keeps_error(self) -> None:
+        device = Device()
+        device.set_protection("CUT")
+        device.set_current("A", 0.001)
+        device.set_output(True)
+        self.assertFalse(device.state.output_on)
+        self.assertEqual(device.state.error_code, 21)
+        self.assertIn("Stromgrenze", device.state.error)
+
+    def test_parallel_mode_clamps_current_limits(self) -> None:
+        device = Device()
+        device.set_current("A", 0.05)
+        device.set_mode("PAR")
+        self.assertAlmostEqual(device.state.ia, 0.3)
+        self.assertAlmostEqual(device.state.ib, 0.3)
+        device.set_current("A", 4.0)
+        device.set_mode("IND")
+        self.assertAlmostEqual(device.state.ia, 2.3)
+        self.assertAlmostEqual(device.state.ib, 2.3)
+
+    def test_save_and_recall_restore_function_and_protection(self) -> None:
+        device = Device()
+        device.set_voltage("A", 12.5)
+        device.set_current("A", 0.5)
+        device.set_function("CC")
+        device.set_protection("CUT")
+        device.save(2)
+        device.reset()
+        device.recall(2)
+        self.assertAlmostEqual(device.state.va, 12.5)
+        self.assertAlmostEqual(device.state.ia, 0.5)
+        self.assertEqual(device.state.cont_a, "CC")
+        self.assertEqual(device.state.protection, "CUT")
+
+    def test_esr_stb_format_and_overheat(self) -> None:
+        sim = Simulator()
+        sim.state.remote = True
+        self.assertTrue(sim.send("*ESR?").startswith("ESR "))
+        self.assertTrue(sim.send("*STB?").startswith("STB "))
+        sim.overheated = True
+        sim.send("OUT_ON")
+        self.assertTrue(sim.state.der & 0x80)
+        self.assertEqual(sim.send("ERR?"), "91")
+
 
 class PanelControls(unittest.TestCase):
     def test_bottom_row_has_the_missing_controls(self) -> None:
