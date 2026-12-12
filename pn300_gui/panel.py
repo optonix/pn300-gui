@@ -71,8 +71,11 @@ class PN300Panel:
         self.last_edit = "V"
         self.cursor = 0
         self.step_delay = 0.35
+        self.blink_delay = 0.5
+        self._cursor_shown = True
         self._repeat_token = 0
         self._power_token = 0
+        self._cursor_token = 0
         self._timers: list[threading.Timer] = []
         self._retained: dict | None = None
 
@@ -499,7 +502,8 @@ class PN300Panel:
             label = "SET" if cont == "CV" else "LIM"
         else:
             label = "SET" if cont == "CC" else "LIM"
-        return f"{label} :[{cursor_mark(s.draft, self.cursor)}]"
+        shown = cursor_mark(s.draft, self.cursor) if self._cursor_shown else s.draft
+        return f"{label} :[{shown}]"
 
     def _error_lines(self) -> tuple[str, str] | None:
         s = self.state
@@ -553,6 +557,7 @@ class PN300Panel:
 
     def _power_off(self) -> None:
         self._power_token += 1
+        self._cursor_token += 1
         self._stop_repeat()
         self._retained = self._snapshot()
         self.banner = None
@@ -560,14 +565,15 @@ class PN300Panel:
         self.state.edit = None
         self.state.message = ""
         self.show_measured = False
-        if self.state.output_on and self.state.remote:
-            self.device.set_output(False)
-        if self.state.remote:
-            self.device.set_local()
+        self.device.set_output(False)
+        self.device.set_local()
         self.state.mains = False
         self.state.output_on = False
         self.state.remote = False
         self.state.lockout = False
+        self.state.error = ""
+        self.state.error_code = 0
+        self.device.last_error = ""
 
     def _failed_units(self) -> set[str]:
         link = self.device._link
@@ -610,6 +616,7 @@ class PN300Panel:
         self.state.output_on = False
         self.state.remote = False
         self.state.lockout = False
+        self.device.keep_channel()
         self.baud.value = str(self.state.baudrate)
         self.handshake.value = "RTS/CTS" if self.state.rtscts else "keines"
 
@@ -629,6 +636,7 @@ class PN300Panel:
         self.last_edit = "V"
         self.state.draft = f"{self.state.selected_v():05.2f}"
         self.cursor = self._last_digit()
+        self._start_cursor_blink()
         self.refresh()
 
     def on_i(self, _e=None) -> None:
@@ -641,6 +649,7 @@ class PN300Panel:
         self.last_edit = "I"
         self.state.draft = f"{self.state.selected_i():05.3f}"
         self.cursor = self._last_digit()
+        self._start_cursor_blink()
         self.refresh()
 
     def on_mode(self, _e=None) -> None:
@@ -805,6 +814,28 @@ class PN300Panel:
         places = self._digits()
         return places[-1] if places else 0
 
+    def _start_cursor_blink(self) -> None:
+        # Abschnitt 6.4.1: der Strich blinkt an der Eingabestelle.
+        self._cursor_token += 1
+        token = self._cursor_token
+        self._cursor_shown = True
+        if self.blink_delay <= 0:
+            return
+
+        def tick() -> None:
+            if token != self._cursor_token or self.state.edit is None or not self.state.mains:
+                return
+            self.toggle_cursor()
+            self._later(tick, self.blink_delay)
+
+        self._later(tick, self.blink_delay)
+
+    def toggle_cursor(self) -> None:
+        if self.state.edit is None or not self.state.mains:
+            return
+        self._cursor_shown = not self._cursor_shown
+        self.refresh()
+
     def _move_cursor(self, delta: int) -> None:
         places = self._digits()
         if not places:
@@ -855,6 +886,7 @@ class PN300Panel:
         if self.state.edit is None:
             return
         self._bump_digit(1)
+        self.refresh()
 
     def on_down(self, _e=None) -> None:
         if not self.state.mains or self._busy():
@@ -866,6 +898,7 @@ class PN300Panel:
         if self.state.edit is None:
             return
         self._bump_digit(-1)
+        self.refresh()
 
     def on_left(self, _e=None) -> None:
         if not self.state.mains or self._busy() or self.state.edit is None:

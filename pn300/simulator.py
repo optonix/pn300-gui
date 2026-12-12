@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-from pn300.model import SupplyState
+import json
+import os
+from pathlib import Path
+
+from pn300.model import Memory, SupplyState
 from pn300.protocol import DCL, GTL, LINE_LIMIT, LLO, REN, allowed_in_local
 
 # Dieselbe Last, die _measure als Stromanzeige benutzt.
 LOAD_A = 0.1
+# Lineare Endstufe: Wärme ist (Schiene − Sollspannung) × Sollstrom.
+RAIL_V = 36.0
+THERMAL_W = 100.0
 DER_ACV = 1 << 0
 DER_ACC = 1 << 1
 DER_BCV = 1 << 4
@@ -51,6 +58,7 @@ class Simulator:
         self.overheated = False
         self.mav = False
         self.esr = ESR_PON
+        self._read_memories()
         self._update_stb()
 
     def send(self, command: str) -> str:
@@ -59,11 +67,12 @@ class Simulator:
         if len(command) > LINE_LIMIT:
             self._push_error(181)
             return ""
+        drop_answer = self._note_query_faults(command)
         self._update_stb()
         answers = []
         for part in command.split(";"):
             answers.append(self._one(part))
-        answer = next((item for item in reversed(answers) if item), "")
+        answer = "" if drop_answer else next((item for item in reversed(answers) if item), "")
         if answer:
             self.mav = True
             self._update_stb()
@@ -129,6 +138,12 @@ class Simulator:
             self._push_error(132)
             return ""
         name, _, arg = text.partition(" ")
+        if name == "?":
+            self._push_error(111)
+            return ""
+        if name.endswith("?") and arg.strip():
+            self._push_error(120)
+            return ""
         state = self.state
         if name == "OPER_IND":
             state.mode = "IND"
@@ -199,6 +214,7 @@ class Simulator:
             state.measured_ia = 0.0
             state.measured_ib = 0.0
             self.der_clear_limits()
+            self._apply_temperature()
             return "OUT_OFF"
         elif name == "OUT?":
             return "OUT_ON" if state.output_on else "OUT_OFF"
@@ -214,16 +230,8 @@ class Simulator:
             slot = self._slot(arg)
             if slot is None:
                 return ""
-            state.memories[slot] = (
-                state.va,
-                state.ia,
-                state.vb,
-                state.ib,
-                state.mode,
-                state.cont_a,
-                state.cont_b,
-                state.protection,
-            )
+            state.memories[slot] = self._memory_of(state)
+            self._write_memories()
         elif name == "*RCL":
             slot = self._slot(arg)
             if slot is None:
@@ -241,6 +249,7 @@ class Simulator:
                 state.cont_a,
                 state.cont_b,
                 state.protection,
+                state.adjustment,
             ) = state.memories[slot]
             self.asked_cc_a = state.cont_a == "CC"
             self.asked_cc_b = state.cont_b == "CC"
@@ -378,6 +387,7 @@ class Simulator:
         self._measure()
 
     def power_up(self, retained: dict | None, battery_failed: bool) -> None:
+        self._read_memories()
         state = self.state
         state.output_on = False
         state.remote = False
@@ -410,12 +420,7 @@ class Simulator:
         self._measure()
 
     def _measure(self) -> None:
-        if self.overheated:
-            if not self.state.der & DER_OVH:
-                self._push_error(91)
-            self.state.der |= DER_OVH
-        else:
-            self.state.der &= ~DER_OVH
+        self._apply_temperature()
         self._apply_limits()
         state = self.state
         on = state.output_on
@@ -477,3 +482,119 @@ class Simulator:
 
     def close(self) -> None:
         return None
+
+    def _note_query_faults(self, command: str) -> bool:
+        """Abschnitt 7.3.3.2. Die Antwort entfällt, wenn die Abfrage unterbrochen wurde."""
+        parts = command.split(";")
+        query_at: list[int] = []
+        for index, part in enumerate(parts):
+            name = part.strip().partition(" ")[0].strip("\t\x19\x01\x14")
+            if name.endswith("?") and name != "?":
+                query_at.append(index)
+        if command.strip() == "?" or (command.rstrip().endswith("?") and not query_at):
+            self._push_error(111)
+        interrupted = False
+        for index in query_at:
+            if any(part.strip() for part in parts[index + 1 :]):
+                interrupted = True
+                if len(command) >= LINE_LIMIT:
+                    self._push_error(117)
+                else:
+                    self._push_error(114)
+                break
+        if len(query_at) > 1:
+            self._push_error(120)
+        return interrupted
+
+    def _memory_of(self, state: SupplyState) -> Memory:
+        return (
+            state.va,
+            state.ia,
+            state.vb,
+            state.ib,
+            state.mode,
+            state.cont_a,
+            state.cont_b,
+            state.protection,
+            state.adjustment,
+        )
+
+    def _read_memories(self) -> None:
+        path = eeprom_path()
+        if path is None or not path.is_file():
+            return
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return
+        memories: dict[int, Memory] = {}
+        if not isinstance(payload, dict):
+            return
+        for key, item in payload.items():
+            try:
+                memories[int(key)] = (
+                    float(item["va"]),
+                    float(item["ia"]),
+                    float(item["vb"]),
+                    float(item["ib"]),
+                    str(item["mode"]),
+                    str(item["cont_a"]),
+                    str(item["cont_b"]),
+                    str(item["protection"]),
+                    str(item["adjustment"]),
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+        self.state.memories = memories
+
+    def _write_memories(self) -> None:
+        path = eeprom_path()
+        if path is None:
+            return
+        payload = {}
+        for slot, item in sorted(self.state.memories.items()):
+            va, ia, vb, ib, mode, cont_a, cont_b, protection, adjustment = item
+            payload[str(slot)] = {
+                "va": va,
+                "ia": ia,
+                "vb": vb,
+                "ib": ib,
+                "mode": mode,
+                "cont_a": cont_a,
+                "cont_b": cont_b,
+                "protection": protection,
+                "adjustment": adjustment,
+            }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(path.suffix + ".tmp")
+        temporary.write_text(json.dumps(payload), encoding="utf-8")
+        temporary.replace(path)
+
+    def _dissipation(self) -> float:
+        state = self.state
+        if not state.output_on:
+            return 0.0
+        heat = 0.0
+        for volts, amps in ((state.va, state.ia), (state.vb, state.ib)):
+            heat += max(0.0, RAIL_V - volts) * amps
+        return heat
+
+    def _apply_temperature(self) -> None:
+        hot = self.overheated or self._dissipation() >= THERMAL_W
+        if hot:
+            if not self.state.der & DER_OVH:
+                self._push_error(91)
+            self.state.der |= DER_OVH
+            return
+        self.state.der &= ~DER_OVH
+
+
+def eeprom_path() -> Path | None:
+    """EEPROM aus Abschnitt 6.6. PN300_EEPROM zeigt auf die Datei, sonst ins Home."""
+    override = os.environ.get("PN300_EEPROM")
+    if override is not None:
+        text = override.strip()
+        if not text:
+            return None
+        return Path(text)
+    return Path.home() / ".pn300-gui" / "eeprom.json"

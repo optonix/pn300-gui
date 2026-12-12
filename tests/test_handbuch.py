@@ -1,9 +1,15 @@
+import os
+import tempfile
 import unittest
 
 from pn300 import protocol
 from pn300.device import Device
 from pn300.errors import display_lines
 from pn300.simulator import ESR_CME, ESR_DDE, ESR_EXE, ESR_OPC, ESR_PON, Simulator
+
+
+def setUpModule() -> None:
+    os.environ["PN300_EEPROM"] = os.path.join(tempfile.mkdtemp(prefix="pn300-eeprom-"), "eeprom.json")
 
 
 def commands(device: Device) -> list[str]:
@@ -300,6 +306,75 @@ class PanelGaps(unittest.TestCase):
         before_draft = panel.state.draft
         panel.on_up(None)
         self.assertEqual(panel.state.draft, before_draft)
+
+    def test_edit_cursor_blinks(self) -> None:
+        panel = panel_for()
+        panel.blink_delay = 60
+        panel.on_v(None)
+        self.assertIn("|", panel._line2())
+        self.assertIn("|", panel.lcd_2.value)
+        self.assertTrue(any(timer.is_alive() for timer in panel._timers))
+        panel.toggle_cursor()
+        self.assertNotIn("|", panel._line2())
+        self.assertNotIn("|", panel.lcd_2.value)
+        panel.toggle_cursor()
+        self.assertIn("|", panel.lcd_2.value)
+
+    def test_up_and_down_refresh_the_lcd(self) -> None:
+        panel = panel_for()
+        panel.blink_delay = 60
+        panel.device.set_voltage("A", 5)
+        panel.on_v(None)
+        for _ in range(4):
+            panel.on_left(None)
+        panel.lcd_2.value = "stale"
+        panel.on_up(None)
+        self.assertEqual(panel.state.draft, "15.00")
+        self.assertIn("15.00", panel.lcd_2.value)
+        panel.lcd_2.value = "stale"
+        panel.on_down(None)
+        self.assertEqual(panel.state.draft, "05.00")
+        self.assertIn("05.00", panel.lcd_2.value)
+
+    def test_mains_off_sends_output_and_gtl_when_local(self) -> None:
+        panel = panel_for()
+        panel.on_local(None)
+        panel.state.output_on = True
+        commands(panel.device).clear()
+        panel.toggle_mains(None)
+        sent = commands(panel.device)
+        self.assertIn("OUT_OFF", sent)
+        self.assertIn(protocol.GTL, sent)
+        self.assertFalse(panel.state.mains)
+        self.assertFalse(panel.state.remote)
+        self.assertFalse(panel.state.output_on)
+
+    def test_power_on_queries_and_keeps_channel(self) -> None:
+        panel = panel_for()
+        panel.on_ab(None)
+        panel.toggle_mains(None)
+        panel.toggle_mains(None)
+        self.assertEqual(panel.state.channel, "B")
+        self.assertIn("SEL?", commands(panel.device))
+
+        fresh = panel_for()
+        fresh.toggle_mains(None)
+        link = fresh.device._link
+        assert isinstance(link, Simulator)
+        original = link.send
+
+        def send(command: str) -> str:
+            answer = original(command)
+            if command == "SEL?":
+                return "SEL_B"
+            return answer
+
+        link.send = send  # type: ignore[method-assign]
+        commands(fresh.device).clear()
+        fresh.toggle_mains(None)
+        self.assertIn("SEL?", commands(fresh.device))
+        self.assertEqual(fresh.state.channel, "B")
+        self.assertFalse(fresh.state.remote)
 
 
 if __name__ == "__main__":

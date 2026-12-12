@@ -8,6 +8,8 @@ I_MIN = 0.001
 I_MAX_PAR = 4.6
 I_MIN_PAR = 0.3
 MODES = ("IND", "TRACK", "PAR")
+# Spannung, Strom, Betriebsart, Funktion, Schutz und Eingabeart. Abschnitt 6.2 bis 6.5.
+Memory = tuple[float, float, float, float, str, str, str, str, str]
 
 
 class SupplyState:
@@ -32,7 +34,7 @@ class SupplyState:
         self.edit: str | None = None
         self.draft = ""
         self.mem_slot = 1
-        self.memories: dict[int, tuple[float, float, float, float, str, str, str, str]] = {}
+        self.memories: dict[int, Memory] = {}
         self.adjustment = "INDIRECT"
         self.message = ""
         self.error = ""
