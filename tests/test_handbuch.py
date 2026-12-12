@@ -280,6 +280,27 @@ class PanelGaps(unittest.TestCase):
         button.on_tap_up(None)
         self.assertEqual(calls, [1])
 
+    def test_tens_digit_under_10v_and_direct_out_and_idle_arrows(self) -> None:
+        panel = panel_for()
+        panel.device.set_voltage("A", 5.0)
+        panel.on_v(None)
+        self.assertEqual(panel.state.draft, "05.00")
+        for _ in range(4):
+            panel.on_left(None)
+        panel.on_up(None)
+        self.assertEqual(panel.state.draft, "15.00")
+        panel.on_enter(None)
+        self.assertEqual(panel.state.va, 15.0)
+        panel.state.adjustment = "DIRECT"
+        panel.on_out(None)
+        self.assertTrue(panel.state.output_on)
+        self.assertEqual(panel.state.edit, "V")
+        panel.on_esc(None)
+        self.assertIsNone(panel.state.edit)
+        before_draft = panel.state.draft
+        panel.on_up(None)
+        self.assertEqual(panel.state.draft, before_draft)
+
 
 if __name__ == "__main__":
     unittest.main()

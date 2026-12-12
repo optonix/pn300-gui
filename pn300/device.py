@@ -17,6 +17,7 @@ class Device:
         self.port_name = "Simulator"
         self._link: Simulator | SerialTransport = Simulator(self.state)
         self.last_error = ""
+        self.transport_error = ""
         self.esr = 0
         self.ese = 0
         self.stb = 0
@@ -29,6 +30,7 @@ class Device:
         self.close()
         self.port_name = name or "Simulator"
         self.last_error = ""
+        self.transport_error = ""
         if baudrate:
             self.state.baudrate = baudrate
         if rtscts is not None:
@@ -44,6 +46,7 @@ class Device:
             self.state.output_on = False
             self.poll()
         except Exception as exc:
+            self.transport_error = str(exc)
             self.last_error = str(exc)
             self.port_name = "Simulator"
             self._link = Simulator(self.state)
@@ -54,9 +57,11 @@ class Device:
     def _send(self, command: str) -> str:
         try:
             answer = self._link.send(command)
+            self.transport_error = ""
             self.last_error = ""
             return answer
         except Exception as exc:
+            self.transport_error = str(exc)
             self.last_error = str(exc)
             return ""
 
@@ -202,17 +207,25 @@ class Device:
         if channel == "B" or self.state.mode == "PAR":
             self.state.ib = value
 
+    def _sync_output_after_limit(self) -> None:
+        if self.state.protection == "CUT" or self.state.error_code in (21, 22):
+            parsed = protocol.parse_output(self._query(protocol.output_query()))
+            if parsed is not None:
+                self.state.output_on = parsed
+
     def set_voltage(self, channel: str, value: float) -> None:
         self._ask(protocol.join_commands(protocol.select_channel(channel), self._voltage_command(value)))
         read = protocol.parse_number(self._query(protocol.voltage_query()))
         if read is not None:
             self._assign_voltage(channel, read)
+        self._sync_output_after_limit()
 
     def set_current(self, channel: str, value: float) -> None:
         self._ask(protocol.join_commands(protocol.select_channel(channel), self._current_command(value)))
         read = protocol.parse_number(self._query(protocol.current_query()))
         if read is not None:
             self._assign_current(channel, read)
+        self._sync_output_after_limit()
 
     def set_mode(self, mode: str) -> None:
         self._ask(protocol.operating_mode(mode))
@@ -225,6 +238,17 @@ class Device:
         elif self.state.mode == "PAR":
             self.state.vb = self.state.va
             self.state.ib = self.state.ia
+        selected = self.state.channel
+        self._query(protocol.select_channel("A"))
+        ia = protocol.parse_number(self._query(protocol.current_query()))
+        if ia is not None:
+            self.state.ia = ia
+        self._query(protocol.select_channel("B"))
+        ib = protocol.parse_number(self._query(protocol.current_query()))
+        if ib is not None:
+            self.state.ib = ib
+        self._query(protocol.select_channel(selected))
+        self.state.channel = selected
 
     def set_function(self, kind: str) -> None:
         channel = self.state.channel
@@ -237,12 +261,14 @@ class Device:
             self.state.cont_a = value
         if channel == "B" or self.state.mode == "PAR":
             self.state.cont_b = value
+        self._sync_output_after_limit()
 
     def set_protection(self, kind: str) -> None:
         self._ask(protocol.protection(kind))
         read = protocol.parse_token(self._query(protocol.protection_query()), ("PROT_LIM", "PROT_CUT"))
         if read:
             self.state.protection = "LIM" if read == "PROT_LIM" else "CUT"
+        self._sync_output_after_limit()
 
     def set_output(self, enabled: bool) -> bool:
         selected = self.state.channel
@@ -251,7 +277,7 @@ class Device:
         self.state.output_on = enabled if parsed is None else parsed
         self._read_measurements("A")
         self._read_measurements("B")
-        self._ask(protocol.select_channel(selected))
+        self._query(protocol.select_channel(selected))
         self.state.channel = selected
         return self.state.output_on
 

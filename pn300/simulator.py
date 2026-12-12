@@ -12,6 +12,7 @@ DER_ACC = 1 << 1
 DER_BCV = 1 << 4
 DER_BCC = 1 << 5
 DER_MEM = 1 << 6
+DER_OVH = 1 << 7
 DER_LIMITS = DER_ACV | DER_ACC | DER_BCV | DER_BCC
 ESR_OPC = 1 << 0
 ESR_QYE = 1 << 2
@@ -47,6 +48,7 @@ class Simulator:
         self.asked_cc_a = False
         self.asked_cc_b = False
         self.failed_units: set[str] = set()
+        self.overheated = False
         self.mav = False
         self.esr = ESR_PON
         self._update_stb()
@@ -130,13 +132,21 @@ class Simulator:
         state = self.state
         if name == "OPER_IND":
             state.mode = "IND"
+            self._clamp_currents()
+            self._measure()
         elif name == "OPER_TRAC":
             state.mode = "TRACK"
             state.vb = state.va
+            self._clamp_currents()
+            self._measure()
         elif name == "OPER_PAR":
             state.mode = "PAR"
             state.vb = state.va
+            self._clamp_currents()
             state.ib = state.ia
+            state.cont_b = state.cont_a
+            self.asked_cc_b = self.asked_cc_a
+            self._measure()
         elif name == "OPER?":
             return {"IND": "OPER_IND", "TRACK": "OPER_TRAC", "PAR": "OPER_PAR"}[state.mode]
         elif name == "SEL_A":
@@ -204,7 +214,16 @@ class Simulator:
             slot = self._slot(arg)
             if slot is None:
                 return ""
-            state.memories[slot] = (state.va, state.ia, state.vb, state.ib, state.mode)
+            state.memories[slot] = (
+                state.va,
+                state.ia,
+                state.vb,
+                state.ib,
+                state.mode,
+                state.cont_a,
+                state.cont_b,
+                state.protection,
+            )
         elif name == "*RCL":
             slot = self._slot(arg)
             if slot is None:
@@ -213,7 +232,20 @@ class Simulator:
                 self._push_error(96)
                 state.der |= DER_MEM
                 return ""
-            state.va, state.ia, state.vb, state.ib, state.mode = state.memories[slot]
+            (
+                state.va,
+                state.ia,
+                state.vb,
+                state.ib,
+                state.mode,
+                state.cont_a,
+                state.cont_b,
+                state.protection,
+            ) = state.memories[slot]
+            self.asked_cc_a = state.cont_a == "CC"
+            self.asked_cc_b = state.cont_b == "CC"
+            state.der &= ~DER_MEM
+            self._measure()
         elif name == "*RST":
             state.output_on = False
             state.mode = "IND"
@@ -251,7 +283,7 @@ class Simulator:
             value = self.esr
             self.esr = 0
             self._update_stb()
-            return str(value)
+            return f"ESR {value}"
         elif name == "*ESE":
             mask = self._mask_value(arg)
             if mask is None:
@@ -270,13 +302,19 @@ class Simulator:
             return str(self.sre)
         elif name == "*STB?":
             self._update_stb()
-            return str(self.stb)
+            return f"STB {self.stb}"
         elif name:
             self._push_error(151)
         return ""
 
     def der_clear_limits(self) -> None:
         self.state.der &= ~DER_LIMITS
+
+    def _clamp_currents(self) -> None:
+        floor = self.state.i_floor()
+        limit = self.state.i_limit()
+        self.state.ia = min(max(self.state.ia, floor), limit)
+        self.state.ib = min(max(self.state.ib, floor), limit)
 
     def _set_asked(self, value: bool) -> None:
         if self.state.channel == "A" or self.state.mode == "PAR":
@@ -372,6 +410,12 @@ class Simulator:
         self._measure()
 
     def _measure(self) -> None:
+        if self.overheated:
+            if not self.state.der & DER_OVH:
+                self._push_error(91)
+            self.state.der |= DER_OVH
+        else:
+            self.state.der &= ~DER_OVH
         self._apply_limits()
         state = self.state
         on = state.output_on

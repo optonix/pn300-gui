@@ -32,7 +32,7 @@ class SupplyState:
         self.edit: str | None = None
         self.draft = ""
         self.mem_slot = 1
-        self.memories: dict[int, tuple[float, float, float, float, str]] = {}
+        self.memories: dict[int, tuple[float, float, float, float, str, str, str, str]] = {}
         self.adjustment = "INDIRECT"
         self.message = ""
         self.error = ""
