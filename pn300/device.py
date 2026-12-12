@@ -338,3 +338,17 @@ class Device:
         self._ask(protocol.GTL)
         self.state.remote = False
         self.state.lockout = False
+
+    def keep_channel(self) -> None:
+        """Einschalten: SEL? lesen und diese Kanalwahl behalten."""
+        entered = False
+        if not self.state.remote:
+            self.enter_remote()
+            entered = True
+        token = protocol.parse_token(self._ask(protocol.select_query()), ("SEL_A", "SEL_B"))
+        if token == "SEL_A":
+            self.state.channel = "A"
+        elif token == "SEL_B":
+            self.state.channel = "B"
+        if entered:
+            self.set_local()

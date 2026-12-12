@@ -1,9 +1,18 @@
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from pn300 import protocol
 from pn300.device import Device
 from pn300.errors import parse_error
-from pn300.simulator import DER_ACC, DER_ACV, Simulator
+from pn300.simulator import DER_ACC, DER_ACV, DER_OVH, ESR_QYE, Simulator
+
+
+def setUpModule() -> None:
+    os.environ["PN300_EEPROM"] = os.path.join(tempfile.mkdtemp(prefix="pn300-eeprom-"), "eeprom.json")
 
 
 def commands(device: Device) -> list[str]:
@@ -197,13 +206,106 @@ class DeviceBehavior(unittest.TestCase):
         device.set_current("A", 0.5)
         device.set_function("CC")
         device.set_protection("CUT")
+        device.state.adjustment = "DIRECT"
         device.save(2)
         device.reset()
+        device.state.adjustment = "INDIRECT"
         device.recall(2)
         self.assertAlmostEqual(device.state.va, 12.5)
         self.assertAlmostEqual(device.state.ia, 0.5)
         self.assertEqual(device.state.cont_a, "CC")
         self.assertEqual(device.state.protection, "CUT")
+        self.assertEqual(device.state.adjustment, "DIRECT")
+
+    def test_memories_survive_process_restart(self) -> None:
+        device = Device()
+        device.state.adjustment = "DIRECT"
+        device.set_voltage("A", 8.25)
+        device.set_function("CC")
+        device.set_protection("CUT")
+        device.save(1)
+        link = device._link
+        assert isinstance(link, Simulator)
+        device.state.memories.clear()
+        link.power_up(None, False)
+        self.assertEqual(link.state.memories[1][-1], "DIRECT")
+        script = "\n".join(
+            [
+                "from pn300.device import Device",
+                "device = Device()",
+                "device.recall(1)",
+                "print(device.state.adjustment)",
+                "print(f'{device.state.va:.2f}')",
+                "print(device.state.cont_a)",
+                "print(device.state.protection)",
+            ]
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=Path(__file__).resolve().parents[1],
+            env=os.environ.copy(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout.splitlines(), ["DIRECT", "8.25", "CC", "CUT"])
+
+    def test_query_errors_come_from_the_message(self) -> None:
+        sim = Simulator()
+        sim.state.remote = True
+        sim.send("VSET?;ISET?")
+        self.assertEqual(sim.send("ERR?"), "114")
+        self.assertEqual(sim.send("ERR?"), "120")
+        self.assertTrue(sim.esr & ESR_QYE)
+        sim = Simulator()
+        sim.state.remote = True
+        sim.send("*IDN?;VSET?")
+        self.assertEqual(sim.send("ERR?"), "114")
+        self.assertEqual(sim.send("ERR?"), "120")
+        sim = Simulator()
+        sim.state.remote = True
+        sim.send("VSET? 3")
+        self.assertEqual(sim.send("ERR?"), "120")
+        self.assertEqual(sim.state.va, 30)
+        sim = Simulator()
+        sim.state.remote = True
+        sim.send("VSET 1.00?")
+        self.assertEqual(sim.send("ERR?"), "111")
+        self.assertEqual(sim.state.va, 30)
+        sim = Simulator()
+        sim.state.remote = True
+        sim.send("?")
+        self.assertEqual(sim.send("ERR?"), "111")
+        cmd = "VSET?;VSET 1.00"
+        cmd = cmd + (" " * (protocol.LINE_LIMIT - len(cmd)))
+        self.assertEqual(len(cmd), protocol.LINE_LIMIT)
+        sim = Simulator()
+        sim.state.remote = True
+        sim.send(cmd)
+        self.assertEqual(sim.send("ERR?"), "117")
+        self.assertEqual(sim.send("ERR?"), "0")
+        sim = Simulator()
+        sim.state.remote = True
+        self.assertTrue(sim.send("SEL_A;VSET?").startswith("V "))
+        self.assertEqual(sim.send("ERR?"), "0")
+
+    def test_overtemperature_follows_dissipation(self) -> None:
+        sim = Simulator()
+        sim.state.remote = True
+        self.assertFalse(sim.overheated)
+        sim.send("OUT_ON")
+        self.assertEqual(sim.state.der & 0x80, 0)
+        sim.send("VSET_MIN")
+        self.assertEqual(sim.state.der & 0x80, 0)
+        sim.send("SEL_B")
+        sim.send("VSET_MIN")
+        self.assertEqual(sim.state.der & DER_OVH, DER_OVH)
+        self.assertEqual(sim.state.der & 0x80, 0x80)
+        self.assertEqual(sim.send("ERR?"), "91")
+        self.assertFalse(sim.overheated)
+        sim.send("OUT_OFF")
+        self.assertEqual(sim.state.der & 0x80, 0)
 
     def test_esr_stb_format_and_overheat(self) -> None:
         sim = Simulator()
