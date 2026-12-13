@@ -1,0 +1,65 @@
+{
+  "canvas": { "width": 1280, "height": 720 },
+  "sections": {
+    "titleBar": { "x": 0, "y": 0, "w": 1280, "h": 28 },
+    "menuBar": { "x": 0, "y": 28, "w": 1280, "h": 26 },
+    "connectionBar": { "x": 0, "y": 54, "w": 1280, "h": 28 },
+    "frontpanelBezel": { "x": 0, "y": 82, "w": 1280, "h": 606 },
+    "frontpanelFace": { "x": 42, "y": 192, "w": 1196, "h": 476 },
+    "statusBar": { "x": 0, "y": 688, "w": 1280, "h": 32 }
+  },
+  "header": {
+    "brandLogo": { "id": "brand-logo", "x": 85, "y": 104, "w": 190, "h": 44, "text": "digimess" },
+    "modelLabel": { "id": "model-label", "x": 608, "y": 114, "w": 135, "h": 32, "text": "PN 300" },
+    "modelSub": { "id": "model-sub", "x": 755, "y": 116, "w": 470, "h": 30, "text": "PROGRAMMABLE POWER SUPPLY" },
+    "accentRule": { "x": 42, "y": 154, "w": 1196, "h": 3 }
+  },
+  "display": {
+    "bezel": { "id": "lcd-bezel", "x": 186, "y": 225, "w": 462, "h": 152 },
+    "glass": { "id": "lcd-glass", "x": 204, "y": 243, "w": 426, "h": 116 },
+    "line1": { "id": "lcd-line-1", "x": 220, "y": 254, "w": 394, "h": 42, "defaultText": "30.00V  2.300A" },
+    "line2": { "id": "lcd-line-2", "x": 220, "y": 304, "w": 394, "h": 42, "defaultText": "12.00V  0.500A" }
+  },
+  "controls": [
+    { "id": "btn-power", "type": "toggle", "x": 102, "y": 556, "w": 52, "h": 68, "label": "I / O", "data-action": "power_toggle" },
+    { "id": "btn-v", "type": "button", "x": 226, "y": 450, "w": 50, "h": 32, "label": "V", "data-action": "select_v" },
+    { "id": "btn-i", "type": "button", "x": 294, "y": 450, "w": 50, "h": 32, "label": "I", "data-action": "select_i" },
+    { "id": "btn-ab", "type": "button", "x": 392, "y": 450, "w": 52, "h": 32, "label": "A/B", "data-action": "channel_toggle" },
+    { "id": "btn-up", "type": "button", "x": 526, "y": 450, "w": 50, "h": 32, "label": "▲", "data-action": "value_inc" },
+    { "id": "btn-mode", "type": "button", "x": 226, "y": 508, "w": 50, "h": 32, "label": "MODE", "data-action": "mode_cycle" },
+    { "id": "btn-mem", "type": "button", "x": 294, "y": 508, "w": 50, "h": 32, "label": "MEM", "data-action": "memory_menu" },
+    { "id": "btn-enter", "type": "button", "x": 392, "y": 508, "w": 52, "h": 32, "label": "ENTER", "data-action": "confirm_enter" },
+    { "id": "btn-left", "type": "button", "x": 492, "y": 508, "w": 50, "h": 32, "label": "◄", "data-action": "cursor_left" },
+    { "id": "btn-right", "type": "button", "x": 560, "y": 508, "w": 50, "h": 32, "label": "►", "data-action": "cursor_right" },
+    { "id": "btn-syst", "type": "button", "x": 226, "y": 566, "w": 50, "h": 32, "label": "SYST", "data-action": "system_menu" },
+    { "id": "btn-esc", "type": "button", "x": 392, "y": 566, "w": 52, "h": 32, "label": "ESC", "data-action": "cancel_esc" },
+    { "id": "btn-down", "type": "button", "x": 526, "y": 566, "w": 50, "h": 32, "label": "▼", "data-action": "value_dec" },
+    { "id": "btn-local", "type": "button", "x": 762, "y": 566, "w": 54, "h": 32, "label": "LOCAL", "data-action": "remote_release" },
+    { "id": "btn-out-ab", "type": "button", "x": 850, "y": 566, "w": 54, "h": 32, "label": "OUT A/B", "data-action": "output_toggle" }
+  ],
+  "leds": [
+    { "id": "cv_a", "x": 120, "y": 270, "d": 14, "color": "green", "label": "A CV", "data-action": "status_cv_a" },
+    { "id": "cv_b", "x": 120, "y": 318, "d": 14, "color": "green", "label": "B CV", "data-action": "status_cv_b" },
+    { "id": "cc_a", "x": 672, "y": 270, "d": 14, "color": "red", "label": "CC", "data-action": "status_cc_a" },
+    { "id": "cc_b", "x": 672, "y": 318, "d": 14, "color": "red", "label": "CC", "data-action": "status_cc_b" },
+    { "id": "mode_ind", "x": 782, "y": 268, "d": 14, "color": "green", "label": "IND", "data-action": "status_mode_ind" },
+    { "id": "mode_track", "x": 826, "y": 268, "d": 14, "color": "green", "label": "TRACK", "data-action": "status_mode_track" },
+    { "id": "mode_par", "x": 868, "y": 268, "d": 14, "color": "green", "label": "PAR", "data-action": "status_mode_par" },
+    { "id": "remote", "x": 782, "y": 520, "d": 14, "color": "green", "label": "REMOTE", "data-action": "status_remote" },
+    { "id": "out_on", "x": 870, "y": 520, "d": 14, "color": "green", "label": "ON", "data-action": "status_output_on" },
+    { "id": "tx_rx", "x": 1214, "y": 63, "d": 10, "color": "green", "label": "TX/RX", "data-action": "status_serial_io" }
+  ],
+  "terminals": [
+    { "id": "jack-a-neg", "x": 1004, "y": 270, "d": 72, "polarity": "-", "channel": "A", "data-action": "terminal_a_neg" },
+    { "id": "jack-a-pos", "x": 1114, "y": 270, "d": 72, "polarity": "+", "channel": "A", "data-action": "terminal_a_pos" },
+    { "id": "jack-b-neg", "x": 1004, "y": 384, "d": 72, "polarity": "-", "channel": "B", "data-action": "terminal_b_neg" },
+    { "id": "jack-b-pos", "x": 1114, "y": 384, "d": 72, "polarity": "+", "channel": "B", "data-action": "terminal_b_pos" },
+    { "id": "jack-5v-neg", "x": 1004, "y": 540, "d": 72, "polarity": "-", "channel": "5V", "data-action": "terminal_5v_neg" },
+    { "id": "jack-5v-pos", "x": 1114, "y": 540, "d": 72, "polarity": "+", "channel": "5V", "data-action": "terminal_5v_pos" }
+  ],
+  "chromeElements": {
+    "port": { "id": "port", "x": 1068, "y": 60, "text": "COM3" },
+    "baud": { "id": "baud", "x": 1112, "y": 60, "text": "9600 Baud • 8N1" },
+    "remoteBanner": { "id": "remote-banner", "x": 14, "y": 60, "text": "PC REMOTE [ACTIVE]" }
+  }
+}

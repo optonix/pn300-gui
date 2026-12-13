@@ -252,17 +252,17 @@ class PanelGaps(unittest.TestCase):
         panel.state.cont_a = "CV"
         panel.state.der = 0
         panel.refresh()
-        self.assertEqual(panel.leds["cv_a"].bgcolor, "#43c45a")
-        self.assertEqual(panel.leds["cc_a"].bgcolor, "#8d8d8d")
+        self.assertEqual(panel.leds["cv_a"].bgcolor, "#66E038")
+        self.assertEqual(panel.leds["cc_a"].bgcolor, "#454A4E")
         panel.state.cont_a = "CC"
         panel.refresh()
-        self.assertEqual(panel.leds["cc_a"].bgcolor, "#43c45a")
+        self.assertEqual(panel.leds["cc_a"].bgcolor, "#66E038")
         panel.state.der = 0x02
         panel.refresh()
-        self.assertEqual(panel.leds["cc_a"].bgcolor, "#e23b3b")
+        self.assertEqual(panel.leds["cc_a"].bgcolor, "#E53935")
         panel.state.remote = True
         panel.refresh()
-        self.assertEqual(panel.leds["remote"].bgcolor, "#e23b3b")
+        self.assertEqual(panel.leds["remote"].bgcolor, "#E53935")
         panel.state.protection = "CUT"
         panel.state.error_code = 21
         panel.refresh()

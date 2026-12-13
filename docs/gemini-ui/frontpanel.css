@@ -1,0 +1,282 @@
+:root {
+  --panel-bg: #E5E3DA;
+  --chassis-bg: #DCDAD1;
+  --hairline: #5A626A;
+  --brand-navy: #1D2C4D;
+  --lcd-bezel: #2D3134;
+  --lcd-bg: #7A9A18;
+  --lcd-fg: #1B2606;
+  --btn-top: #5D6268;
+  --btn-bot: #3F4348;
+  --led-off: #454A4E;
+  --led-green: #66E038;
+  --led-red: #E53935;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+body {
+  background: #1A1C20;
+  font-family: 'Roboto', 'Segoe UI', Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+
+.app-window {
+  width: 1280px;
+  height: 720px;
+  display: flex;
+  flex-direction: column;
+  background: var(--chassis-bg);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+/* Window Chrome */
+.chrome-menubar {
+  height: 26px;
+  background: #33363B;
+  color: #D6D9DE;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 14px;
+}
+.chrome-subbar {
+  height: 28px;
+  background: #2B2E33;
+  color: #B8BDC4;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 14px;
+  border-bottom: 1px solid #1E2024;
+}
+.subbar-right { display: flex; align-items: center; gap: 6px; }
+.chrome-statusbar {
+  height: 30px;
+  background: #26282C;
+  color: #AEB4BC;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+}
+
+/* Chassis & Header */
+.chassis {
+  flex: 1;
+  padding: 18px 42px 20px;
+  background: linear-gradient(180deg, #E2E0D8 0%, #D6D4CB 100%);
+  display: flex;
+  flex-direction: column;
+}
+.chassis-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 12px 6px 40px;
+}
+.brand-logo {
+  font-size: 38px;
+  font-weight: 800;
+  color: var(--brand-navy);
+  letter-spacing: -1px;
+}
+.model-name { font-size: 26px; font-weight: 700; color: #22252A; margin-right: 12px; }
+.model-sub { font-size: 22px; font-weight: 500; color: #22252A; letter-spacing: 0.5px; }
+.header-rule { height: 3px; background: #3E6282; margin-bottom: 24px; }
+
+/* Frontpanel Innenbereich */
+.frontpanel-face {
+  flex: 1;
+  background: var(--panel-bg);
+  border: 2px solid #B6B3A9;
+  border-radius: 6px;
+  box-shadow: inset 0 2px 3px #ECEAE2, inset 0 -2px 4px #A7A49B;
+  display: grid;
+  grid-template-columns: 140px 540px 1fr;
+  padding: 24px 28px;
+  gap: 18px;
+}
+
+/* Linke Spalte */
+.col-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 0 12px;
+}
+.cv-indicators { display: flex; flex-direction: column; gap: 28px; font-weight: 700; color: #22252A; }
+.power-unit { display: flex; flex-direction: column; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+.power-rocker {
+  width: 52px; height: 68px;
+  background: linear-gradient(180deg, #565B61 0%, #383B40 100%);
+  border: 3px solid #22252A;
+  border-radius: 4px;
+  color: #F3F4F6;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  cursor: pointer;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.4);
+}
+
+/* Mittlere Spalte: LCD & Tasten */
+.col-center { display: flex; flex-direction: column; justify-content: space-between; }
+.lcd-row { display: flex; align-items: center; gap: 22px; }
+.lcd-bezel {
+  width: 462px; height: 152px;
+  background: var(--lcd-bezel);
+  border-radius: 6px;
+  padding: 18px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.35), inset 0 1px 1px rgba(255,255,255,0.12);
+}
+.lcd-glass {
+  width: 100%; height: 100%;
+  background: radial-gradient(circle, #8FB11E 0%, var(--lcd-bg) 100%);
+  border-radius: 2px;
+  box-shadow: inset 0 3px 10px rgba(0,0,0,0.45);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 16px;
+  font-family: 'VT323', 'Share Tech Mono', monospace;
+  font-size: 36px;
+  line-height: 1.15;
+  letter-spacing: 2px;
+  color: var(--lcd-fg);
+}
+.lcd-glass.variant-2x16 { font-size: 26px; letter-spacing: 1px; }
+.cc-indicators { display: flex; flex-direction: column; gap: 28px; font-weight: 700; font-size: 13px; }
+
+.keypad-frame {
+  border: 1.5px solid #96948C;
+  border-radius: 4px;
+  padding: 18px 24px 20px;
+}
+.keypad-legend {
+  display: flex;
+  gap: 68px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #22252A;
+}
+.keypad-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 52px);
+  gap: 22px 16px;
+  justify-content: space-between;
+}
+.hw-btn {
+  height: 32px;
+  background: linear-gradient(180deg, var(--btn-top) 0%, var(--btn-bot) 100%);
+  border: 1.5px solid #232629;
+  border-radius: 5px;
+  color: #F3F4F6;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #232629, 0 4px 6px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.22);
+}
+.hw-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #232629, inset 0 2px 4px rgba(0,0,0,0.55);
+}
+
+/* Rechte Spalte */
+.col-right {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  grid-template-rows: auto 1fr;
+  padding-left: 14px;
+}
+.mode-leds { display: flex; gap: 22px; align-items: flex-start; padding-top: 8px; }
+.remote-out-block {
+  grid-row: 2;
+  display: flex;
+  gap: 28px;
+  align-items: flex-end;
+  padding-bottom: 12px;
+}
+.control-pair { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.control-pair .hw-btn { width: 56px; font-size: 11px; }
+
+.terminals-block {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.term-headers { width: 170px; display: flex; justify-content: space-between; font-weight: 700; font-size: 16px; }
+.term-row { display: flex; align-items: center; gap: 14px; }
+.term-label { width: 16px; text-align: center; font-weight: 700; font-size: 18px; }
+.isolation-note {
+  font-size: 11px; font-weight: 700;
+  border-bottom: 1.5px solid #22252A;
+  padding-bottom: 4px;
+  width: 170px;
+  text-align: center;
+}
+.jack {
+  width: 68px; height: 68px;
+  border-radius: 50%;
+  border: 6px solid #2E3236;
+  background: radial-gradient(circle, #16181A 35%, #8D9297 42%, #2E3236 72%);
+  box-shadow: 0 3px 6px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.25);
+  cursor: pointer;
+}
+.jack-red { border-color: #C9332B; }
+.jack-black { border-color: #2E3236; }
+
+/* LEDs */
+.led-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.led-col { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+.led {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--led-off);
+  border: 1.5px solid #232629;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.6);
+}
+.led-sm { width: 10px; height: 10px; }
+.led.on-green { background: var(--led-green); box-shadow: 0 0 8px var(--led-green), inset 0 1px 2px #9BFF6E; }
+.led.on-red { background: var(--led-red); box-shadow: 0 0 8px var(--led-red), inset 0 1px 2px #FF7961; }
+
+/* =========================================================
+   4) VIER UI-ZUSTÄNDE (CSS-Klassen auf <body>)
+   ========================================================= */
+
+/* Zustand 1: Normal / Output Active (CV) */
+body.state-normal .lcd-glass { background: radial-gradient(circle, #8FB11E 0%, #7A9A18 100%); }
+
+/* Zustand 2: Current Limit / Overload (CC aktiv auf Kanal A) */
+body.state-cc-limit #cv_a { background: var(--led-off); box-shadow: none; }
+body.state-cc-limit #cc_a { background: var(--led-red); box-shadow: 0 0 10px var(--led-red); }
+body.state-cc-limit #lcd-line-1 { color: #3D0C02; }
+
+/* Zustand 3: Local / Disconnected (Kein PC-Remote) */
+body.state-local #remote { background: var(--led-off); box-shadow: none; }
+body.state-local #remote-banner { color: #6B7280; }
+body.state-local #tx_rx { background: var(--led-off); box-shadow: none; }
+
+/* Zustand 4: Power Off / Standby */
+body.state-power-off .lcd-glass {
+  background: #464D3E;
+  color: transparent;
+  box-shadow: inset 0 3px 12px rgba(0,0,0,0.7);
+}
+body.state-power-off .led {
+  background: var(--led-off) !important;
+  box-shadow: none !important;
+}

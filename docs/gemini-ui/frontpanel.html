@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Digimess PN 300 – UI-Spezifikation</title>
+  <link rel="stylesheet" href="frontpanel.css">
+</head>
+<body class="state-normal">
+
+  <div class="app-window">
+    <!-- Top Chrome -->
+    <header class="chrome-menubar">
+      <span>File</span><span>Connection</span><span>Data Log</span><span>Presets</span><span>Settings</span><span>Help</span>
+    </header>
+    <div class="chrome-subbar">
+      <div class="subbar-left" id="remote-banner">PC REMOTE [ACTIVE]</div>
+      <div class="subbar-right">
+        <span id="port">COM3</span> • <span id="baud">9600 Baud • 8N1</span>
+        <span class="led led-sm on-green" id="tx_rx" data-action="status_serial_io"></span> TX/RX
+      </div>
+    </div>
+
+    <!-- Hardware Chassis -->
+    <main class="chassis">
+      <div class="chassis-header">
+        <div class="brand-logo" id="brand-logo">digimess</div>
+        <div class="model-block">
+          <span class="model-name" id="model-label">PN 300</span>
+          <span class="model-sub" id="model-sub">PROGRAMMABLE POWER SUPPLY</span>
+        </div>
+      </div>
+      <div class="header-rule"></div>
+
+      <section class="frontpanel-face">
+        <!-- Linke Status-LEDs & Power -->
+        <div class="col-left">
+          <div class="cv-indicators">
+            <div class="led-row"><span>A</span><span class="led on-green" id="cv_a" data-action="status_cv_a"></span><span>CV</span></div>
+            <div class="led-row"><span>B</span><span class="led on-green" id="cv_b" data-action="status_cv_b"></span><span>CV</span></div>
+          </div>
+
+          <div class="power-unit">
+            <label for="btn-power">POWER</label>
+            <button id="btn-power" class="power-rocker" data-action="power_toggle" aria-pressed="true">
+              <span>I</span><span>O</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mitte: LCD + Tastenfeld -->
+        <div class="col-center">
+          <div class="lcd-row">
+            <div class="lcd-bezel" id="lcd-bezel">
+              <div class="lcd-glass" id="lcd-glass">
+                <div class="lcd-line" id="lcd-line-1">30.00V  2.300A</div>
+                <div class="lcd-line" id="lcd-line-2">12.00V  0.500A</div>
+              </div>
+            </div>
+            <div class="cc-indicators">
+              <div class="led-row"><span class="led" id="cc_a" data-action="status_cc_a"></span><span>CC</span></div>
+              <div class="led-row"><span class="led" id="cc_b" data-action="status_cc_b"></span><span>CC</span></div>
+            </div>
+          </div>
+
+          <fieldset class="keypad-frame">
+            <legend class="keypad-legend">
+              <span>SET</span><span>SELECT</span><span>ADJUST</span>
+            </legend>
+
+            <div class="keypad-grid">
+              <!-- Zeile 1 -->
+              <button id="btn-v" class="hw-btn" data-action="select_v">V</button>
+              <button id="btn-i" class="hw-btn" data-action="select_i">I</button>
+              <button id="btn-ab" class="hw-btn col-sel" data-action="channel_toggle">A/B</button>
+              <div class="spacer"></div>
+              <button id="btn-up" class="hw-btn col-adj" data-action="value_inc">▲</button>
+              <div class="spacer"></div>
+
+              <!-- Zeile 2 -->
+              <button id="btn-mode" class="hw-btn" data-action="mode_cycle">MODE</button>
+              <button id="btn-mem" class="hw-btn" data-action="memory_menu">MEM</button>
+              <button id="btn-enter" class="hw-btn col-sel" data-action="confirm_enter">ENTER</button>
+              <button id="btn-left" class="hw-btn" data-action="cursor_left">◄</button>
+              <div class="spacer"></div>
+              <button id="btn-right" class="hw-btn" data-action="cursor_right">►</button>
+
+              <!-- Zeile 3 -->
+              <button id="btn-syst" class="hw-btn" data-action="system_menu">SYST</button>
+              <div class="spacer"></div>
+              <button id="btn-esc" class="hw-btn col-sel" data-action="cancel_esc">ESC</button>
+              <div class="spacer"></div>
+              <button id="btn-down" class="hw-btn col-adj" data-action="value_dec">▼</button>
+              <div class="spacer"></div>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- Rechts: Mode-LEDs, Remote/Out, 4mm-Buchsen -->
+        <div class="col-right">
+          <div class="mode-leds">
+            <div class="led-col"><span>IND</span><span class="led on-green" id="mode_ind" data-action="status_mode_ind"></span></div>
+            <div class="led-col"><span>TRACK</span><span class="led" id="mode_track" data-action="status_mode_track"></span></div>
+            <div class="led-col"><span>PAR</span><span class="led" id="mode_par" data-action="status_mode_par"></span></div>
+          </div>
+
+          <div class="remote-out-block">
+            <div class="control-pair">
+              <div class="led-col"><span>REMOTE</span><span class="led on-green" id="remote" data-action="status_remote"></span></div>
+              <button id="btn-local" class="hw-btn" data-action="remote_release">LOCAL</button>
+            </div>
+            <div class="control-pair">
+              <div class="led-col"><span>ON</span><span class="led on-green" id="out_on" data-action="status_output_on"></span></div>
+              <button id="btn-out-ab" class="hw-btn" data-action="output_toggle">OUT A/B</button>
+            </div>
+          </div>
+
+          <div class="terminals-block">
+            <div class="term-headers"><span>0 - 30V</span><span>0 - 2.3A</span></div>
+            <div class="term-row">
+              <div class="jack jack-black" id="jack-a-neg" data-action="terminal_a_neg"></div>
+              <span class="term-label">A</span>
+              <div class="jack jack-red" id="jack-a-pos" data-action="terminal_a_pos"></div>
+            </div>
+            <div class="term-row">
+              <div class="jack jack-black" id="jack-b-neg" data-action="terminal_b_neg"></div>
+              <span class="term-label">B</span>
+              <div class="jack jack-red" id="jack-b-pos" data-action="terminal_b_pos"></div>
+            </div>
+            <div class="isolation-note">250V~ MAX TO ⏚</div>
+            <div class="term-headers aux-title"><span>5V</span><span>2A</span></div>
+            <div class="term-row">
+              <div class="jack jack-black" id="jack-5v-neg" data-action="terminal_5v_neg"></div>
+              <span class="term-label"></span>
+              <div class="jack jack-red" id="jack-5v-pos" data-action="terminal_5v_pos"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Chrome -->
+    <footer class="chrome-statusbar">
+      <span>Log: Enabled (idle)</span> | <span>CSV Export</span> | <span>Presets: P1(12V) P2(5V) P3(24V)</span> | <span>Firmware: v1.4</span> | <span>Remote Mode: PC Control</span>
+    </footer>
+  </div>
+
+</body>
+</html>

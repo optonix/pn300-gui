@@ -25,7 +25,7 @@ Dieselben Tests laufen bei jedem Pull Request und auf `main` über `.github/work
 
 ## Bedienung
 
-Oben im Fenster ist das Panel. Unten die Zeile für die Leitung.
+Das Fenster folgt der Frontblende des Geräts (helles Gehäuse, dunkle Tasten, grünes 2×16-Display). Port, Baud und Handshake stehen in der dunklen Leiste über dem Panel, CV/CC, Schutz, Reset und Sperre darunter.
 
 Ohne Gerät bleibt die Schnittstelle auf Simulator. Die Werte ändern sich nur lokal, die Befehle werden aber so gebaut wie in der Gebrauchsanweisung, Abschnitt 7.4.
 
