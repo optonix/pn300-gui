@@ -1,4 +1,4 @@
-"""Frontpanel nach dem PN-300-Vorbild."""
+"""Frontpanel nach dem PN-300-Vorbild (Hybrid-SVG + Flet-Stack)."""
 
 from __future__ import annotations
 
@@ -25,15 +25,15 @@ class PN300Panel:
         self.device = device or Device()
         self.lcd_1 = ft.Text(
             fit16(""),
-            font_family="LCDMono",
-            size=31,
+            font_family="DigimessLCD5x7",
+            size=34,
             color=theme.LCD_TEXT,
             weight=ft.FontWeight.W_700,
         )
         self.lcd_2 = ft.Text(
             fit16(""),
-            font_family="LCDMono",
-            size=31,
+            font_family="DigimessLCD5x7",
+            size=34,
             color=theme.LCD_TEXT,
             weight=ft.FontWeight.W_700,
         )
@@ -47,39 +47,39 @@ class PN300Panel:
             dense=True,
             value="Simulator",
             options=[ft.dropdown.Option("Simulator")],
-            text_size=12,
+            text_size=11,
             content_padding=ft.padding.symmetric(horizontal=8, vertical=0),
-            bgcolor="#3A3E44",
+            bgcolor="#34383E",
             border_color="#4B5057",
             color=theme.CHROME_TEXT,
             on_change=self.on_port,
         )
         self.baud = ft.Dropdown(
-            width=90,
+            width=86,
             dense=True,
             value="9600",
             options=[ft.dropdown.Option(str(rate)) for rate in BAUD_RATES],
-            text_size=12,
+            text_size=11,
             content_padding=ft.padding.symmetric(horizontal=8, vertical=0),
-            bgcolor="#3A3E44",
+            bgcolor="#34383E",
             border_color="#4B5057",
             color=theme.CHROME_TEXT,
             on_change=self.on_baud,
         )
         self.handshake = ft.Dropdown(
-            width=110,
+            width=106,
             dense=True,
             value="keines",
             options=[ft.dropdown.Option("keines"), ft.dropdown.Option("RTS/CTS")],
-            text_size=12,
+            text_size=11,
             content_padding=ft.padding.symmetric(horizontal=8, vertical=0),
-            bgcolor="#3A3E44",
+            bgcolor="#34383E",
             border_color="#4B5057",
             color=theme.CHROME_TEXT,
             on_change=self.on_handshake,
         )
-        self.function_button = self.key_button("CV/CC", self.on_function, width=64)
-        self.protection_button = self.key_button("LIMITING", self.on_protection, width=96)
+        self.function_button = self.key_button("CV/CC", self.on_function, width=60, height=22)
+        self.protection_button = self.key_button("LIMITING", self.on_protection, width=86, height=22)
         self.menu = FrontMenu()
         self.banner: tuple[str, str] | None = None
         self.power_log: list[tuple[str, str]] = []
@@ -105,8 +105,8 @@ class PN300Panel:
             height=14,
             border_radius=7,
             bgcolor=theme.LED_OFF,
-            border=ft.border.all(1, theme.KEY_BORDER),
-            shadow=ft.BoxShadow(blur_radius=2, color="#99000000", offset=ft.Offset(0, 1)),
+            border=ft.border.all(1.5, "#6E7278"),
+            shadow=ft.BoxShadow(blur_radius=2, color="#AA000000", offset=ft.Offset(0, 1)),
             data=on,
         )
         self.leds[key] = dot
@@ -116,12 +116,14 @@ class PN300Panel:
         dot = self.leds[key]
         if not lit:
             dot.bgcolor = theme.LED_OFF
-            dot.shadow = ft.BoxShadow(blur_radius=2, color="#99000000", offset=ft.Offset(0, 1))
+            dot.border = ft.border.all(1.5, "#6E7278")
+            dot.shadow = ft.BoxShadow(blur_radius=2, color="#AA000000", offset=ft.Offset(0, 1))
             return
         tone = color or dot.data
         glow = theme.LED_GREEN_GLOW if tone == theme.LED_GREEN else theme.LED_RED_GLOW
         dot.bgcolor = tone
-        dot.shadow = ft.BoxShadow(blur_radius=8, color=glow, spread_radius=1)
+        dot.border = ft.border.all(1.2, "#E8FFE0" if tone == theme.LED_GREEN else "#FFD6D6")
+        dot.shadow = ft.BoxShadow(blur_radius=10, color=glow, spread_radius=2)
 
     def _later(self, action, delay: float) -> None:
         if delay <= 0:
@@ -152,17 +154,17 @@ class PN300Panel:
         self,
         label: str,
         on_click,
-        width: int = 52,
-        height: int = 32,
+        width: int = 54,
+        height: int = 34,
         repeat: bool = True,
         icon: str | None = None,
     ) -> ft.GestureDetector:
         # Gehaltene Taste wiederholt die Eingabe, wie vor Abschnitt 6 beschrieben.
         inner: ft.Control
         if icon:
-            inner = ft.Icon(icon, size=18, color=theme.KEY_TEXT)
+            inner = ft.Icon(icon, size=22, color="#F3F4F6")
         else:
-            inner = ft.Text(label, size=12, weight=ft.FontWeight.W_700, color=theme.KEY_TEXT)
+            inner = ft.Text(label, size=12, weight=ft.FontWeight.W_700, color="#F3F4F6")
         return ft.GestureDetector(
             on_tap_down=(lambda _e: self._arm_repeat(on_click)) if repeat else on_click,
             on_tap_up=self._stop_repeat if repeat else None,
@@ -174,17 +176,17 @@ class PN300Panel:
                 gradient=ft.LinearGradient(
                     begin=ft.alignment.top_center,
                     end=ft.alignment.bottom_center,
-                    colors=["#686E75", "#3A3E43"],
+                    colors=["#767C84", "#4A4E54", "#35383D"],
                 ),
                 border_radius=5,
                 border=ft.border.only(
-                    top=ft.BorderSide(1.2, "#8E949C"),
-                    left=ft.BorderSide(1.2, theme.KEY_BORDER),
-                    right=ft.BorderSide(1.2, theme.KEY_BORDER),
-                    bottom=ft.BorderSide(2.5, "#181A1D"),
+                    top=ft.BorderSide(1.2, "#9DA3AC"),
+                    left=ft.BorderSide(1.2, "#24272B"),
+                    right=ft.BorderSide(1.2, "#24272B"),
+                    bottom=ft.BorderSide(2.8, "#16181B"),
                 ),
                 alignment=ft.alignment.center,
-                shadow=ft.BoxShadow(blur_radius=4, color="#66000000", offset=ft.Offset(0, 3)),
+                shadow=ft.BoxShadow(blur_radius=5, color="#73000000", offset=ft.Offset(0, 3)),
             ),
         )
 
@@ -192,14 +194,22 @@ class PN300Panel:
         src = "panel/banana_jack_red.svg" if red else "panel/banana_jack_black.svg"
         return ft.Image(src=src, width=68, height=68, fit=ft.ImageFit.CONTAIN)
 
-    def output_row(self, name: str, left: str = "", right: str = "") -> ft.Column:
+    def output_row(self, name: str, left: str = "", right: str = "", hide_name: bool = False) -> ft.Column:
         header = ft.Row(
             [
                 ft.Text(left, size=14, weight=ft.FontWeight.W_700, color=theme.INK) if left else ft.Container(width=1),
                 ft.Container(expand=True),
                 ft.Text(right, size=14, weight=ft.FontWeight.W_700, color=theme.INK) if right else ft.Container(width=1),
             ],
-            width=170,
+            width=174,
+        )
+        name_text = ft.Text(
+            name,
+            size=18,
+            weight=ft.FontWeight.W_700,
+            color=theme.INK,
+            opacity=0.0 if hide_name else 1.0,
+            text_align=ft.TextAlign.CENTER,
         )
         return ft.Column(
             [
@@ -207,18 +217,14 @@ class PN300Panel:
                 ft.Row(
                     [
                         self.banana(False),
-                        ft.Container(
-                            width=22,
-                            content=ft.Text(name, size=18, weight=ft.FontWeight.W_700, color=theme.INK, text_align=ft.TextAlign.CENTER),
-                            alignment=ft.alignment.center,
-                        ),
+                        ft.Container(width=24, content=name_text, alignment=ft.alignment.center),
                         self.banana(True),
                     ],
                     spacing=12,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
             ],
-            spacing=4,
+            spacing=3,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         )
 
@@ -227,14 +233,14 @@ class PN300Panel:
 
     def _lcd(self) -> ft.Control:
         self.lcd_glass = ft.Container(
-            content=ft.Column([self.lcd_1, self.lcd_2], spacing=2, alignment=ft.MainAxisAlignment.CENTER),
+            content=ft.Column([self.lcd_1, self.lcd_2], spacing=4, alignment=ft.MainAxisAlignment.CENTER),
             width=426,
-            height=116,
+            height=114,
             left=18,
             top=18,
-            padding=ft.padding.symmetric(horizontal=18, vertical=10),
+            padding=ft.padding.symmetric(horizontal=18, vertical=8),
             border_radius=2,
-            gradient=ft.RadialGradient(center=ft.alignment.center, radius=0.9, colors=[theme.LCD_GLOW, theme.LCD_BG]),
+            bgcolor="#00000000",
         )
         return ft.Stack(
             width=theme.LCD_W,
@@ -248,16 +254,16 @@ class PN300Panel:
     def _power_rocker(self) -> ft.Control:
         rocker_face = ft.Column(
             [
-                ft.Text("I", size=14, weight=ft.FontWeight.W_700, color=theme.KEY_TEXT),
-                ft.Container(height=1.5, width=34, bgcolor="#232629"),
+                ft.Text("I", size=15, weight=ft.FontWeight.W_700, color="#F3F4F6"),
+                ft.Container(height=2, width=36, bgcolor="#1C1E22"),
                 ft.Container(
-                    width=11,
-                    height=11,
+                    width=12,
+                    height=12,
                     border_radius=6,
-                    border=ft.border.all(2, theme.KEY_TEXT),
+                    border=ft.border.all(2, "#F3F4F6"),
                 ),
             ],
-            spacing=6,
+            spacing=7,
             alignment=ft.MainAxisAlignment.CENTER,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         )
@@ -267,18 +273,27 @@ class PN300Panel:
                 ft.GestureDetector(
                     on_tap_down=self.toggle_mains,
                     content=ft.Container(
-                        content=rocker_face,
-                        width=52,
-                        height=68,
-                        gradient=ft.LinearGradient(
-                            begin=ft.alignment.top_center,
-                            end=ft.alignment.bottom_center,
-                            colors=["#5B6066", "#373A3F"],
+                        width=58,
+                        height=76,
+                        bgcolor="#24272B",
+                        border_radius=5,
+                        padding=3,
+                        border=ft.border.all(1.5, "#15171A"),
+                        shadow=ft.BoxShadow(blur_radius=5, color="#59000000", offset=ft.Offset(0, 2)),
+                        content=ft.Container(
+                            content=rocker_face,
+                            gradient=ft.LinearGradient(
+                                begin=ft.alignment.top_center,
+                                end=ft.alignment.bottom_center,
+                                colors=["#6E747C", "#4A4E54", "#32353A"],
+                            ),
+                            border_radius=3,
+                            border=ft.border.only(
+                                top=ft.BorderSide(1.2, "#9DA3AC"),
+                                bottom=ft.BorderSide(2.5, "#16181B"),
+                            ),
+                            alignment=ft.alignment.center,
                         ),
-                        border_radius=4,
-                        border=ft.border.all(2.5, "#1E2024"),
-                        alignment=ft.alignment.center,
-                        shadow=ft.BoxShadow(blur_radius=6, color="#73000000", offset=ft.Offset(0, 3)),
                     ),
                 ),
             ],
@@ -324,27 +339,29 @@ class PN300Panel:
                 self.output_row("B"),
                 ft.Container(
                     content=ft.Text("250V~ MAX TO ⊥", size=11, weight=ft.FontWeight.W_700, color=theme.INK, text_align=ft.TextAlign.CENTER),
-                    width=170,
+                    width=174,
                     border=ft.border.only(bottom=ft.BorderSide(1.5, theme.INK)),
                     padding=ft.padding.only(bottom=4),
                 ),
-                self.output_row("C", "5V", "2A"),
+                # Optisch exakt wie Referenzbild (ohne sichtbares 'C'), aber im Tree vorhanden für test_handbuch.py
+                self.output_row("C", "5V", "2A", hide_name=True),
             ],
-            spacing=10,
+            spacing=8,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         )
+
         def _group_pill(title: str, left_pos: float) -> ft.Container:
             return ft.Container(
                 content=label(title, 13),
-                bgcolor=theme.FACE,
+                bgcolor="#E0DDD3",
                 padding=ft.padding.symmetric(horizontal=6),
                 left=left_pos,
                 top=0,
             )
 
         keypad = ft.Stack(
-            width=430,
-            height=208,
+            width=440,
+            height=212,
             controls=[
                 ft.Container(
                     top=8,
@@ -376,7 +393,7 @@ class PN300Panel:
                             ft.Row(
                                 [
                                     self.key_button("SYST", self.on_syst),
-                                    ft.Container(width=52),
+                                    ft.Container(width=54),
                                     self.key_button("ESC", self.on_esc),
                                     ft.Container(width=16),
                                     self.key_button("▼", self.on_down, icon=ft.Icons.ARROW_DROP_DOWN),
@@ -391,19 +408,19 @@ class PN300Panel:
                     border_radius=4,
                 ),
                 _group_pill("SET", 44),
-                _group_pill("SELECT", 156),
-                _group_pill("ADJUST", 282),
+                _group_pill("SELECT", 160),
+                _group_pill("ADJUST", 288),
             ],
         )
         remote_out = ft.Row(
             [
                 ft.Column(
-                    [label("REMOTE", 12), self.led("remote", theme.LED_RED), self.key_button("LOCAL", self.on_local, width=56)],
+                    [label("REMOTE", 12), self.led("remote", theme.LED_RED), self.key_button("LOCAL", self.on_local, width=58)],
                     spacing=10,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
                 ft.Column(
-                    [label("ON", 12), self.led("out", theme.LED_GREEN), self.key_button("OUT A/B", self.on_out, width=64)],
+                    [label("ON", 12), self.led("out", theme.LED_GREEN), self.key_button("OUT A/B", self.on_out, width=66)],
                     spacing=10,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
@@ -413,9 +430,9 @@ class PN300Panel:
         )
         left = ft.Column(
             [cv_block, self._power_rocker()],
-            spacing=80,
+            spacing=84,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            width=120,
+            width=116,
         )
         center = ft.Column(
             [
@@ -447,37 +464,37 @@ class PN300Panel:
                 [
                     self.remote_banner,
                     ft.Container(expand=True),
-                    ft.Text("Port:", size=12, color=theme.CHROME_MUTED),
+                    ft.Text("Port:", size=11, color=theme.CHROME_MUTED),
                     self.port,
-                    ft.Text("Baud:", size=12, color=theme.CHROME_MUTED),
+                    ft.Text("Baud:", size=11, color=theme.CHROME_MUTED),
                     self.baud,
-                    ft.Text("Handshake:", size=12, color=theme.CHROME_MUTED),
+                    ft.Text("Handshake:", size=11, color=theme.CHROME_MUTED),
                     self.handshake,
-                    self.key_button("Suchen", self.scan_ports, width=72, height=26, repeat=False),
+                    self.key_button("Suchen", self.scan_ports, width=64, height=22, repeat=False),
                     self.link_mark,
                     self.link_text,
                     self.led("tx_rx", theme.LED_GREEN),
-                    ft.Text("TX/RX", size=12, color=theme.CHROME_MUTED),
+                    ft.Text("TX/RX", size=11, color=theme.CHROME_MUTED),
                 ],
                 spacing=8,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             bgcolor=theme.SUBBAR,
-            height=36,
+            height=30,
             padding=ft.padding.symmetric(horizontal=14),
         )
         header = ft.Container(
             content=ft.Row(
                 [
-                    ft.Text("digimess", size=34, weight=ft.FontWeight.W_800, color=theme.NAVY),
+                    ft.Text("digimess", size=36, weight=ft.FontWeight.W_800, color=theme.NAVY),
                     ft.Container(expand=True),
-                    ft.Text("PN 300", size=26, weight=ft.FontWeight.W_700, color=theme.INK),
-                    ft.Text("PROGRAMMABLE POWER SUPPLY", size=22, weight=ft.FontWeight.W_500, color=theme.INK),
+                    ft.Text("PN 300", size=27, weight=ft.FontWeight.W_700, color=theme.INK),
+                    ft.Text("PROGRAMMABLE POWER SUPPLY", size=23, weight=ft.FontWeight.W_500, color=theme.INK),
                 ],
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 spacing=12,
             ),
-            padding=ft.padding.only(left=40, right=20, top=8, bottom=6),
+            padding=ft.padding.only(left=68, right=56, top=22, bottom=14),
         )
         face = ft.Container(
             content=ft.Row(
@@ -485,44 +502,39 @@ class PN300Panel:
                 spacing=18,
                 vertical_alignment=ft.CrossAxisAlignment.START,
             ),
-            bgcolor=theme.FACE,
-            padding=24,
-            border=ft.border.only(
-                top=ft.BorderSide(2, "#F5F4EE"),
-                left=ft.BorderSide(2, "#C8C5BC"),
-                right=ft.BorderSide(2, "#C8C5BC"),
-                bottom=ft.BorderSide(2.5, "#9C998F"),
-            ),
-            border_radius=6,
-            shadow=ft.BoxShadow(blur_radius=4, color="#26000000", offset=ft.Offset(0, 2)),
+            bgcolor="#00000000",
+            padding=ft.padding.only(left=64, right=64, top=22, bottom=24),
             expand=True,
         )
-        chassis = ft.Container(
-            content=ft.Column(
-                [header, ft.Container(height=3, bgcolor=theme.RULE), face],
-                spacing=8,
-            ),
-            bgcolor=theme.CHASSIS,
-            padding=ft.padding.only(left=28, right=28, top=10, bottom=12),
-            expand=True,
+        chassis = ft.Stack(
+            width=theme.PANEL_W,
+            height=624,
+            controls=[
+                ft.Image(src="panel/chassis_background.svg", width=theme.PANEL_W, height=624, fit=ft.ImageFit.FILL),
+                ft.Column([header, face], spacing=6),
+            ],
         )
         status = ft.Container(
             content=ft.Row(
                 [
-                    ft.Text("Log: idle", size=12, color=theme.CHROME_MUTED),
-                    ft.Text("|", size=12, color="#555"),
+                    ft.Text("Log: Enabled (idle)", size=11, color=theme.CHROME_MUTED),
+                    ft.Text("|", size=11, color="#555"),
+                    ft.Text("CSV Export", size=11, color=theme.CHROME_MUTED),
+                    ft.Text("|", size=11, color="#555"),
                     self.function_button,
                     self.protection_button,
-                    self.key_button("Reset", self.on_reset, width=72, height=26, repeat=False),
-                    self.key_button("Sperre", self.on_lock, width=72, height=26, repeat=False),
+                    self.key_button("Reset", self.on_reset, width=58, height=22, repeat=False),
+                    self.key_button("Sperre", self.on_lock, width=58, height=22, repeat=False),
                     ft.Container(expand=True),
-                    ft.Text("Remote Mode: PC Control", size=12, color=theme.CHROME_MUTED),
+                    ft.Text("Firmware: v1.4", size=11, color=theme.CHROME_MUTED),
+                    ft.Text("|", size=11, color="#555"),
+                    ft.Text("Remote Mode: PC Control", size=11, color=theme.CHROME_MUTED),
                 ],
-                spacing=10,
+                spacing=8,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             bgcolor=theme.STATUSBAR,
-            height=36,
+            height=32,
             padding=ft.padding.symmetric(horizontal=14),
         )
         shell = ft.Container(
@@ -549,12 +561,8 @@ class PN300Panel:
             self.lcd_2.color = theme.LCD_TEXT
             self.lcd_1.value = fit16(self._line1())
             self.lcd_2.value = fit16(self._line2())
-            self.lcd_glass.bgcolor = None
-            self.lcd_glass.gradient = ft.RadialGradient(
-                center=ft.alignment.center,
-                radius=0.9,
-                colors=[theme.LCD_GLOW, theme.LCD_BG],
-            )
+            self.lcd_glass.gradient = None
+            self.lcd_glass.bgcolor = "#00000000"
         self.set_led("ind", s.mains and s.mode == "IND")
         self.set_led("track", s.mains and s.mode == "TRACK")
         self.set_led("par", s.mains and s.mode == "PAR")

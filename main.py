@@ -18,7 +18,7 @@ def main(page: ft.Page) -> None:
     page.bgcolor = "#1A1C20"
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
     page.fonts = {
-        "LCDMono": "https://raw.githubusercontent.com/google/fonts/main/ofl/sharetechmono/ShareTechMono-Regular.ttf",
+        "DigimessLCD5x7": "fonts/DigimessLCD5x7.ttf",
     }
     page.add(PN300Panel(page, Device()).build())
 

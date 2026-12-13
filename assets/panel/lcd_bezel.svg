@@ -1,20 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 462 152" width="462" height="152">
+<svg xmlns="http://www.w3.org/2000/svg" width="462" height="152" viewBox="0 0 462 152">
   <defs>
-    <radialGradient id="lcdGlow" cx="50%" cy="50%" r="65%">
-      <stop offset="0%" stop-color="#92B520"/>
-      <stop offset="100%" stop-color="#769516"/>
+    <linearGradient id="bezelOuter" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3C4045"/>
+      <stop offset="100%" stop-color="#222529"/>
+    </linearGradient>
+    <linearGradient id="bezelInner" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#191B1E"/>
+      <stop offset="100%" stop-color="#45494F"/>
+    </linearGradient>
+    <radialGradient id="lcdBacklight" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#9BB622"/>
+      <stop offset="75%" stop-color="#849E16"/>
+      <stop offset="100%" stop-color="#6F8710"/>
     </radialGradient>
-    <filter id="innerShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feOffset dx="0" dy="3"/>
-      <feGaussianBlur stdDeviation="4" result="offset-blur"/>
-      <feComposite operator="out" in="SourceGraphic" in2="offset-blur" result="inverse"/>
-      <feFlood flood-color="#000000" flood-opacity="0.55" result="color"/>
-      <feComposite operator="in" in="color" in2="inverse" result="shadow"/>
-      <feComposite operator="over" in="shadow" in2="SourceGraphic"/>
-    </filter>
+    <linearGradient id="glassShadowTop" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.44"/>
+      <stop offset="45%" stop-color="#000000" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="glassShadowLeft" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="lcdGrid" width="3" height="3" patternUnits="userSpaceOnUse">
+      <rect width="2.2" height="2.2" fill="#000000" fill-opacity="0.04"/>
+    </pattern>
   </defs>
-  <rect x="0" y="0" width="462" height="152" rx="6" fill="#2D3134" stroke="#1B1E20" stroke-width="2"/>
-  <polygon points="14,14 448,14 444,18 18,18" fill="#1A1C1E"/>
-  <polygon points="14,138 448,138 444,134 18,134" fill="#43484C"/>
-  <rect x="18" y="18" width="426" height="116" rx="2" fill="url(#lcdGlow)" filter="url(#innerShadow)"/>
+
+  <rect x="1" y="2" width="460" height="150" rx="7" fill="#000000" fill-opacity="0.28"/>
+  <rect x="0" y="0" width="462" height="150" rx="6" fill="url(#bezelOuter)" stroke="#181A1D" stroke-width="1.5"/>
+  <line x1="5" y1="1.5" x2="457" y2="1.5" stroke="#686D75" stroke-width="1"/>
+  <rect x="12" y="12" width="438" height="126" rx="3" fill="url(#bezelInner)"/>
+  <rect x="18" y="18" width="426" height="114" rx="2" fill="url(#lcdBacklight)"/>
+  <rect x="18" y="18" width="426" height="114" rx="2" fill="url(#lcdGrid)"/>
+  <rect x="18" y="18" width="426" height="18" fill="url(#glassShadowTop)"/>
+  <rect x="18" y="18" width="12" height="114" fill="url(#glassShadowLeft)"/>
+  <rect x="18" y="18" width="426" height="114" rx="2" fill="none" stroke="#2D3608" stroke-width="1.5"/>
 </svg>
