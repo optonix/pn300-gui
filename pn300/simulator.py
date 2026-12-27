@@ -118,20 +118,22 @@ class Simulator:
         self.errors.clear()
 
     def _one(self, command: str) -> str:
-        text = command.strip()
-        if text.startswith(DCL) or text.startswith(REN) or text.startswith(LLO) or text.startswith(GTL):
-            if REN in text:
+        # REN ist HT und würde bei str.strip() verschwinden. Deshalb zuerst die Steuerzeichen.
+        raw = command.strip("\r\n")
+        text = raw.strip()
+        if any(code in raw for code in (DCL, REN, LLO, GTL)):
+            if REN in raw:
                 self.state.remote = True
                 self.state.output_on = False
                 self.state.measured_ia = 0.0
                 self.state.measured_ib = 0.0
-            if LLO in text:
+            if LLO in raw:
                 self.state.lockout = True
                 self.state.remote = True
-            if GTL in text:
+            if GTL in raw:
                 self.state.remote = False
                 self.state.lockout = False
-            text = text.strip("\t\x19\x01\x14")
+            text = raw.strip("\t\x19\x01\x14 ")
             if not text:
                 return ""
         if text and not self.state.remote and not allowed_in_local(text):

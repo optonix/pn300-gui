@@ -10,7 +10,9 @@ from pn300.device import Device
 from pn300.errors import display_lines, silent_when_limiting
 from pn300.model import V_MAX
 from pn300.protocol import BAUD_RATES
+from pn300.serial_log import log_path, read_tail
 from pn300.simulator import Simulator
+from pn300.version import __version__
 from pn300_gui.display import cursor_mark, fit16, reading
 from pn300_gui.menu import FrontMenu
 from pn300_gui.ports import list_serial_ports
@@ -451,7 +453,20 @@ class PN300Panel:
         )
         menubar = ft.Container(
             content=ft.Row(
-                [ft.Text(item, size=12, color=theme.CHROME_TEXT) for item in ("File", "Connection", "Data Log", "Presets", "Settings", "Help")],
+                [
+                    ft.Text(item, size=12, color=theme.CHROME_TEXT)
+                    for item in ("File", "Connection", "Presets", "Settings")
+                ]
+                + [
+                    ft.GestureDetector(
+                        on_tap=self.show_serial_log,
+                        content=ft.Text("Serial Log", size=12, color=theme.CHROME_TEXT),
+                    ),
+                    ft.GestureDetector(
+                        on_tap=self.show_serial_log,
+                        content=ft.Text("Help", size=12, color=theme.CHROME_TEXT),
+                    ),
+                ],
                 spacing=18,
             ),
             bgcolor=theme.CHROME,
@@ -526,7 +541,7 @@ class PN300Panel:
                     self.key_button("Reset", self.on_reset, width=58, height=22, repeat=False),
                     self.key_button("Sperre", self.on_lock, width=58, height=22, repeat=False),
                     ft.Container(expand=True),
-                    ft.Text("Firmware: v1.4", size=11, color=theme.CHROME_MUTED),
+                    ft.Text(f"Firmware: v{__version__}", size=11, color=theme.CHROME_MUTED),
                     ft.Text("|", size=11, color="#555"),
                     ft.Text("Remote Mode: PC Control", size=11, color=theme.CHROME_MUTED),
                 ],
@@ -580,6 +595,8 @@ class PN300Panel:
         self.link_mark.bgcolor = theme.LED_GREEN if connected else theme.LED_OFF
         if self.device.last_error:
             self.link_text.value = self.device.last_error[:42]
+        elif connected and not self.device.setpoints_ok:
+            self.link_text.value = (self.device.last_error or "Sollwerte nicht gelesen")[:42]
         elif connected:
             self.link_text.value = "Connected"
         else:
@@ -646,6 +663,40 @@ class PN300Panel:
 
     def _busy(self) -> bool:
         return self.banner is not None
+
+    def show_serial_log(self, _e=None) -> None:
+        path = log_path()
+        body = ft.TextField(
+            value=read_tail(),
+            multiline=True,
+            read_only=True,
+            min_lines=16,
+            max_lines=16,
+            text_size=11,
+        )
+
+        def copy_log(_event=None) -> None:
+            self.page.set_clipboard(f"{path}\n\n{body.value}")
+
+        def close_log(_event=None) -> None:
+            self.page.close(dialog)
+
+        dialog = ft.AlertDialog(
+            title=ft.Text("Serial Log"),
+            content=ft.Column(
+                [
+                    ft.Text(str(path), size=12, selectable=True),
+                    body,
+                ],
+                tight=True,
+                width=720,
+            ),
+            actions=[
+                ft.TextButton("Kopieren", on_click=copy_log),
+                ft.TextButton("Schließen", on_click=close_log),
+            ],
+        )
+        self.page.open(dialog)
 
     def scan_ports(self, _e=None) -> None:
         found = list_serial_ports()
@@ -745,13 +796,17 @@ class PN300Panel:
         if isinstance(link, Simulator):
             link.power_up(self._retained, battery_failed)
         else:
+            self.device.enter_remote()
             self.device.poll()
         self.state.output_on = False
-        self.state.remote = False
         self.state.lockout = False
         self.device.keep_channel()
+        self.device.poll()
         self.baud.value = str(self.state.baudrate)
         self.handshake.value = "RTS/CTS" if self.state.rtscts else "keines"
+
+    def _pc_control(self) -> None:
+        self.device.ensure_remote()
 
     def _home(self) -> None:
         self.menu.close()
@@ -765,6 +820,8 @@ class PN300Panel:
         self.menu.close()
         self.state.message = ""
         self.show_measured = False
+        self._pc_control()
+        self.device.poll()
         self.state.edit = "V"
         self.last_edit = "V"
         self.state.draft = f"{self.state.selected_v():05.2f}"
@@ -778,6 +835,8 @@ class PN300Panel:
         self.menu.close()
         self.state.message = ""
         self.show_measured = False
+        self._pc_control()
+        self.device.poll()
         self.state.edit = "I"
         self.last_edit = "I"
         self.state.draft = f"{self.state.selected_i():05.3f}"
@@ -824,6 +883,7 @@ class PN300Panel:
     def on_function(self, _e=None) -> None:
         if not self.state.mains or self._busy():
             return
+        self._pc_control()
         kind = "CC" if (self.state.cont_a if self.state.channel == "A" else self.state.cont_b) == "CV" else "CV"
         self.device.set_function(kind)
         self.refresh()
@@ -831,12 +891,14 @@ class PN300Panel:
     def on_protection(self, _e=None) -> None:
         if not self.state.mains or self._busy():
             return
+        self._pc_control()
         self.device.set_protection("CUT" if self.state.protection == "LIM" else "LIM")
         self.refresh()
 
     def on_reset(self, _e=None) -> None:
         if not self.state.mains or self._busy():
             return
+        self._pc_control()
         self.device.reset()
         self.state.message = self.state.error or "RESET"
         self.refresh()
@@ -844,6 +906,7 @@ class PN300Panel:
     def on_lock(self, _e=None) -> None:
         if not self.state.mains or self._busy():
             return
+        self._pc_control()
         self.device.lock_local()
         self.refresh()
 
@@ -881,6 +944,7 @@ class PN300Panel:
         if not action:
             return
         kind, _, value = action.partition(":")
+        self._pc_control()
         if kind == "mode":
             self.device.set_mode(value)
         elif kind == "cont":
@@ -912,6 +976,7 @@ class PN300Panel:
             s.message = "EINGABE FEHLER"
             s.edit = None
             return
+        self._pc_control()
         if s.edit == "V":
             value = min(max(value, 0.0), V_MAX)
             self.device.set_voltage(s.channel, value)
@@ -929,6 +994,7 @@ class PN300Panel:
             self.refresh()
             return
         if self.state.adjustment == "DIRECT":
+            self._pc_control()
             self.device.poll()
             self.state.edit = None
             self.state.message = ""
@@ -1054,6 +1120,7 @@ class PN300Panel:
     def on_out(self, _e=None) -> None:
         if not self.state.mains or self._busy():
             return
+        self._pc_control()
         self.state.output_on = self.device.set_output(not self.state.output_on)
         self.state.message = ""
         if self.state.adjustment == "DIRECT" and self.state.output_on and not self.state.error_code:

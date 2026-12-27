@@ -205,7 +205,7 @@ class PanelGaps(unittest.TestCase):
         self.assertTrue(any(line[0] == "Testing: CPU" and "Passed" in line[1] for line in panel.power_log))
         self.assertEqual(panel.state.va, 12.5)
         self.assertFalse(panel.state.output_on)
-        self.assertFalse(panel.state.remote)
+        self.assertTrue(panel.state.remote)
         self.assertIsNone(panel.banner)
 
         failed = panel_for()
@@ -374,7 +374,7 @@ class PanelGaps(unittest.TestCase):
         fresh.toggle_mains(None)
         self.assertIn("SEL?", commands(fresh.device))
         self.assertEqual(fresh.state.channel, "B")
-        self.assertFalse(fresh.state.remote)
+        self.assertTrue(fresh.state.remote)
 
 
 if __name__ == "__main__":
