@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import threading
+from functools import wraps
+
 from pn300 import protocol
 from pn300.errors import display_lines, parse_error, silent_when_limiting
 from pn300.model import V_MAX, SupplyState
@@ -9,6 +12,17 @@ from pn300.simulator import Simulator
 from pn300.transport import SerialTransport
 
 MODES = {"OPER_IND": "IND", "OPER_TRAC": "TRACK", "OPER_PAR": "PAR"}
+
+
+def _serial_call(method):
+    """Ein Aufruf belegt die Leitung, bis seine Befehle und Antworten fertig sind."""
+
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._io:
+            return method(self, *args, **kwargs)
+
+    return wrapped
 
 
 class Device:
@@ -25,8 +39,10 @@ class Device:
         self.sre = 0
         self.test_result: float | None = None
         self.opc: float | None = None
+        self._io = threading.RLock()
         self.enter_remote()
 
+    @_serial_call
     def use_port(self, name: str, baudrate: int | None = None, rtscts: bool | None = None) -> None:
         self.close()
         self.port_name = name or "Simulator"
@@ -53,6 +69,7 @@ class Device:
             self.port_name = "Simulator"
             self._link = Simulator(self.state)
 
+    @_serial_call
     def close(self) -> None:
         self._link.close()
 
@@ -89,6 +106,7 @@ class Device:
         # nicht vor jedem ERR?.
         return parse_error(self._send(protocol.error_query()))
 
+    @_serial_call
     def check_error(self) -> str:
         texts: list[str] = []
         saw_limit = False
@@ -153,6 +171,7 @@ class Device:
             self._note_query_failure(command, answer)
         return token
 
+    @_serial_call
     def poll(self) -> None:
         state = self.state
         selected = state.channel
@@ -255,6 +274,7 @@ class Device:
             if parsed is not None:
                 self.state.output_on = parsed
 
+    @_serial_call
     def set_voltage(self, channel: str, value: float) -> None:
         self._ask(protocol.join_commands(protocol.select_channel(channel), self._voltage_command(value)))
         answer = self._query(protocol.voltage_query())
@@ -265,6 +285,7 @@ class Device:
             self._assign_voltage(channel, read)
         self._sync_output_after_limit()
 
+    @_serial_call
     def set_current(self, channel: str, value: float) -> None:
         self._ask(protocol.join_commands(protocol.select_channel(channel), self._current_command(value)))
         answer = self._query(protocol.current_query())
@@ -275,6 +296,7 @@ class Device:
             self._assign_current(channel, read)
         self._sync_output_after_limit()
 
+    @_serial_call
     def set_mode(self, mode: str) -> None:
         self._ask(protocol.operating_mode(mode))
         read = protocol.parse_token(self._query(protocol.operating_query()), ("OPER_IND", "OPER_TRAC", "OPER_PAR"))
@@ -298,6 +320,7 @@ class Device:
         self._query(protocol.select_channel(selected))
         self.state.channel = selected
 
+    @_serial_call
     def set_function(self, kind: str) -> None:
         channel = self.state.channel
         self._ask(protocol.join_commands(protocol.select_channel(channel), protocol.function_mode(kind)))
@@ -311,6 +334,7 @@ class Device:
             self.state.cont_b = value
         self._sync_output_after_limit()
 
+    @_serial_call
     def set_protection(self, kind: str) -> None:
         self._ask(protocol.protection(kind))
         read = protocol.parse_token(self._query(protocol.protection_query()), ("PROT_LIM", "PROT_CUT"))
@@ -318,6 +342,7 @@ class Device:
             self.state.protection = "LIM" if read == "PROT_LIM" else "CUT"
         self._sync_output_after_limit()
 
+    @_serial_call
     def set_output(self, enabled: bool) -> bool:
         selected = self.state.channel
         self._ask(protocol.output_on() if enabled else protocol.output_off())
@@ -329,9 +354,11 @@ class Device:
         self.state.channel = selected
         return self.state.output_on
 
+    @_serial_call
     def save(self, slot: int) -> None:
         self._ask(protocol.save_preset(slot))
 
+    @_serial_call
     def recall(self, slot: int) -> None:
         self._ask(protocol.recall_preset(slot))
         failed = self.state.error_code
@@ -343,15 +370,18 @@ class Device:
             self.state.error = text
             self.last_error = last
 
+    @_serial_call
     def reset(self) -> None:
         self._ask(protocol.reset_command())
         self.poll()
 
+    @_serial_call
     def identify(self) -> str:
         self.state.identity = self._ask(protocol.identify_query())
         self.read_interface_status()
         return self.state.identity
 
+    @_serial_call
     def read_interface_status(self) -> None:
         self.test_result = protocol.parse_number(self._ask(protocol.test_query()))
         self._ask(protocol.wait_command())
@@ -372,27 +402,32 @@ class Device:
             self.sre = int(sre)
             self._ask(protocol.service_enable(self.sre))
 
+    @_serial_call
     def lock_local(self) -> None:
         self._ask(protocol.LLO)
         self.state.lockout = True
         self.state.remote = True
 
+    @_serial_call
     def enter_remote(self) -> None:
         self._ask(protocol.REN)
         self.state.remote = True
         self.state.output_on = False
 
+    @_serial_call
     def ensure_remote(self) -> None:
         """PC-Steuerung: REN erneut setzen, falls das Gerät in Local steht."""
         if self.state.remote and not self.transport_error:
             return
         self.enter_remote()
 
+    @_serial_call
     def set_local(self) -> None:
         self._ask(protocol.GTL)
         self.state.remote = False
         self.state.lockout = False
 
+    @_serial_call
     def keep_channel(self) -> None:
         """Einschalten: SEL? lesen und diese Kanalwahl behalten. Bleibt in Remote."""
         self.ensure_remote()
