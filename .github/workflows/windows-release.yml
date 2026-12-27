@@ -22,7 +22,11 @@ jobs:
         run: pip install -r requirements.txt pyinstaller
 
       - name: Programm packen
-        run: flet pack main.py -n PN300 --product-name "Digimess PN 300" --hidden-import serial.tools.list_ports
+        run: flet pack main.py -n PN300 --product-name "Digimess PN 300" --product-version 0.1.5 --file-version 0.1.5.0 --hidden-import serial.tools.list_ports --add-data "assets;assets" --yes
+
+      - name: Assets im Paket prüfen
+        shell: pwsh
+        run: python scripts/check_packaged_assets.py dist
 
       - name: Ausgabe prüfen
         shell: pwsh

@@ -6,6 +6,7 @@ import flet as ft
 
 from pn300.device import Device
 from pn300.version import __version__
+from pn300_gui.assets import assets_dir
 from pn300_gui.panel import PN300Panel
 
 
@@ -25,4 +26,4 @@ def main(page: ft.Page) -> None:
 
 
 if __name__ == "__main__":
-    ft.app(target=main, assets_dir="assets")
+    ft.app(target=main, assets_dir=str(assets_dir()))

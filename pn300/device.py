@@ -84,8 +84,9 @@ class Device:
         return answer
 
     def _read_error(self) -> tuple[int, str]:
-        # Abschnitt 7.3.3: vor ERR? kommt DCL, sonst kann die Abfrage selbst einen Fehler erzeugen.
-        self._send(protocol.DCL)
+        # DCL initialisiert die Schnittstelle (Abschnitt 7.4.1) und setzt am echten
+        # PN 300 die Kanalwahl auf SEL_A zurück. Deshalb nur beim Öffnen des Ports,
+        # nicht vor jedem ERR?.
         return parse_error(self._send(protocol.error_query()))
 
     def check_error(self) -> str:

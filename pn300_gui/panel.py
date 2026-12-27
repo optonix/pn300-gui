@@ -44,40 +44,22 @@ class PN300Panel:
         self.link_mark = ft.Container(width=10, height=10, bgcolor=theme.LED_OFF, border_radius=5)
         self.link_text = ft.Text("Simulator", size=12, color=theme.CHROME_MUTED)
         self.remote_banner = ft.Text("PC REMOTE [IDLE]", size=12, color=theme.CHROME_MUTED)
-        self.port = ft.Dropdown(
+        self.port = self._bar_dropdown(
             width=130,
-            dense=True,
             value="Simulator",
             options=[ft.dropdown.Option("Simulator")],
-            text_size=11,
-            content_padding=ft.padding.symmetric(horizontal=8, vertical=0),
-            bgcolor="#34383E",
-            border_color="#4B5057",
-            color=theme.CHROME_TEXT,
             on_change=self.on_port,
         )
-        self.baud = ft.Dropdown(
+        self.baud = self._bar_dropdown(
             width=86,
-            dense=True,
             value="9600",
             options=[ft.dropdown.Option(str(rate)) for rate in BAUD_RATES],
-            text_size=11,
-            content_padding=ft.padding.symmetric(horizontal=8, vertical=0),
-            bgcolor="#34383E",
-            border_color="#4B5057",
-            color=theme.CHROME_TEXT,
             on_change=self.on_baud,
         )
-        self.handshake = ft.Dropdown(
+        self.handshake = self._bar_dropdown(
             width=106,
-            dense=True,
             value="keines",
             options=[ft.dropdown.Option("keines"), ft.dropdown.Option("RTS/CTS")],
-            text_size=11,
-            content_padding=ft.padding.symmetric(horizontal=8, vertical=0),
-            bgcolor="#34383E",
-            border_color="#4B5057",
-            color=theme.CHROME_TEXT,
             on_change=self.on_handshake,
         )
         self.function_button = self.key_button("CV/CC", self.on_function, width=60, height=22)
@@ -191,6 +173,23 @@ class PN300Panel:
                 shadow=ft.BoxShadow(blur_radius=5, color="#73000000", offset=ft.Offset(0, 3)),
             ),
         )
+
+    def _bar_dropdown(self, **kwargs) -> ft.Dropdown:
+        # Flet 0.28 zeichnet Dropdowns sonst höher als die 30-px-Leiste.
+        dropdown = ft.Dropdown(
+            dense=True,
+            text_size=11,
+            filled=True,
+            fill_color="#34383E",
+            content_padding=ft.padding.symmetric(horizontal=8, vertical=2),
+            bgcolor="#34383E",
+            border_color="#4B5057",
+            color=theme.CHROME_TEXT,
+            border_radius=4,
+            **kwargs,
+        )
+        dropdown.height = 26
+        return dropdown
 
     def banana(self, red: bool) -> ft.Image:
         src = "panel/banana_jack_red.svg" if red else "panel/banana_jack_black.svg"
@@ -480,11 +479,11 @@ class PN300Panel:
                     self.remote_banner,
                     ft.Container(expand=True),
                     ft.Text("Port:", size=11, color=theme.CHROME_MUTED),
-                    self.port,
+                    ft.Container(content=self.port, height=26, alignment=ft.alignment.center),
                     ft.Text("Baud:", size=11, color=theme.CHROME_MUTED),
-                    self.baud,
+                    ft.Container(content=self.baud, height=26, alignment=ft.alignment.center),
                     ft.Text("Handshake:", size=11, color=theme.CHROME_MUTED),
-                    self.handshake,
+                    ft.Container(content=self.handshake, height=26, alignment=ft.alignment.center),
                     self.key_button("Suchen", self.scan_ports, width=64, height=22, repeat=False),
                     self.link_mark,
                     self.link_text,
@@ -585,10 +584,11 @@ class PN300Panel:
         self.set_led("out", s.mains and s.output_on)
         connected = self.device.port_name != "Simulator" and not self.device.transport_error
         self.set_led("tx_rx", connected)
-        self._set_regulation("cv_a", s.mains and s.output_on and s.cont_a == "CV", s.mains and bool(s.der & 0x01))
-        self._set_regulation("cv_b", s.mains and s.output_on and s.cont_b == "CV", s.mains and bool(s.der & 0x10))
-        self._set_regulation("cc_a", s.mains and s.output_on and s.cont_a == "CC", s.mains and bool(s.der & 0x02))
-        self._set_regulation("cc_b", s.mains and s.output_on and s.cont_b == "CC", s.mains and bool(s.der & 0x20))
+        # Abschnitt 5: CV/CC folgen der Funktionsart, auch bei OUT_OFF. Rot nur bei aktiver Grenze.
+        self._set_regulation("cv_a", s.mains and s.cont_a == "CV", s.mains and s.output_on and bool(s.der & 0x01))
+        self._set_regulation("cv_b", s.mains and s.cont_b == "CV", s.mains and s.output_on and bool(s.der & 0x10))
+        self._set_regulation("cc_a", s.mains and s.cont_a == "CC", s.mains and s.output_on and bool(s.der & 0x02))
+        self._set_regulation("cc_b", s.mains and s.cont_b == "CC", s.mains and s.output_on and bool(s.der & 0x20))
         protection_label = self.protection_button.content.content
         if isinstance(protection_label, ft.Text):
             protection_label.value = "CUT-OUT" if s.protection == "CUT" else "LIMITING"
