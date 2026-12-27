@@ -18,7 +18,7 @@ Flet 1.0 hat `ft.app` entfernt. Das Projekt bleibt deshalb bei `flet==0.28.3`.
 Die Tests prüfen Displayformat, Befehlstexte und die Fehlercodes:
 
 ```bash
-python -m unittest tests/test_protocol.py tests/test_gaps.py tests/test_handbuch.py
+python -m unittest tests/test_protocol.py tests/test_gaps.py tests/test_handbuch.py tests/test_hardware.py
 ```
 
 Dieselben Tests laufen bei jedem Pull Request und auf `main` über `.github/workflows/tests.yml`.
@@ -31,7 +31,7 @@ Ohne Gerät bleibt die Schnittstelle auf Simulator. Die Werte ändern sich nur l
 
 Am Gerät einen COM-Port wählen. Baudrate 1200, 2400, 4800 oder 9600, 8 Datenbit, keine Parität, ein Stoppbit. Handshake keines oder RTS/CTS, passend zu dem, was am PN 300 unter SYST steht. Suchen liest die Ports neu ein. Die Leitung muss laut Anleitung schon vor dem Einschalten des Geräts stecken.
 
-Beim Öffnen eines Ports geht Device Clear raus, danach das Steuerzeichen für Fernbedienung (HT) und `*CLS`. LOCAL schickt Go To Local (SOH). Sperre schickt Local Lockout (EM), dann reagiert die LOCAL-Taste am Gerät nicht mehr.
+Beim Öffnen eines Ports geht Device Clear raus, danach das Steuerzeichen für Fernbedienung (HT) und `*CLS`. Danach liest das Programm `*IDN?` und die Sollwerte mit `VSET?` und `ISET?`. LOCAL schickt Go To Local (SOH). Sperre schickt Local Lockout (EM), dann reagiert die LOCAL-Taste am Gerät nicht mehr. Nach dem Netzschalter in der Oberfläche geht wieder REN raus, damit Abfragen und Stellen nicht mit Fehler 132 enden.
 
 ENTER übernimmt Spannung oder Strom für den gewählten Kanal, als eine Zeile `SEL_A;VSET 12.50` beziehungsweise `ISET`. Die Zeile endet mit LF. Antworten kommen mit CR und LF. Ist die Zeile länger als 64 Zeichen, verwirft der Simulator sie und meldet Code 181.
 
@@ -59,8 +59,10 @@ pn300/model.py       Kanäle, Betriebsart, Speicher
 pn300/protocol.py    Befehlstexte aus der Anleitung
 pn300/errors.py      Codes aus Abschnitt 7.3.3
 pn300/transport.py   serielle Leitung
+pn300/serial_log.py  Zeitstempel, TX/RX und Timeouts
 pn300/simulator.py   dieselben Aufrufe ohne Gerät
 pn300/device.py      Fassade für die Oberfläche
+pn300/version.py     Programmversion
 ```
 
 ## Windows-Programm
@@ -72,6 +74,8 @@ pip install -r requirements.txt pyinstaller
 flet pack main.py -n PN300 --product-name "Digimess PN 300"
 ```
 
-Die Datei liegt danach unter `dist/`. Gegen das echte Gerät ist der Stand noch nicht gelaufen.
+Die Datei liegt danach unter `dist/`.
 
-Ein Tag `v0.1.0` startet den Workflow unter `.github/workflows/windows-release.yml`. Der baut auf einem Windows-Runner dasselbe Paket und hängt `PN300-windows.zip` an das Release.
+Ein Tag `v0.1.4` startet den Workflow unter `.github/workflows/windows-release.yml`. Der baut auf einem Windows-Runner dasselbe Paket und hängt `PN300-windows.zip` an das Release. Nach dem Merge auf `main` reicht `git tag v0.1.4 && git push origin v0.1.4`.
+
+Das serielle Protokoll liegt unter `~/.pn300-gui/serial.log` beziehungsweise `%USERPROFILE%\.pn300-gui\serial.log`. In der Oberfläche öffnen Serial Log oder Help die letzten Zeilen zum Kopieren. `PN300_SERIAL_LOG` setzt einen anderen Pfad.

@@ -18,6 +18,7 @@ class Device:
         self._link: Simulator | SerialTransport = Simulator(self.state)
         self.last_error = ""
         self.transport_error = ""
+        self.setpoints_ok = True
         self.esr = 0
         self.ese = 0
         self.stb = 0
@@ -44,6 +45,7 @@ class Device:
             self._ask(protocol.DCL + protocol.REN + "*CLS")
             self.state.remote = True
             self.state.output_on = False
+            self.state.identity = self._ask(protocol.identify_query())
             self.poll()
         except Exception as exc:
             self.transport_error = str(exc)
@@ -58,7 +60,6 @@ class Device:
         try:
             answer = self._link.send(command)
             self.transport_error = ""
-            self.last_error = ""
             return answer
         except Exception as exc:
             self.transport_error = str(exc)
@@ -109,6 +110,12 @@ class Device:
         self.state.error_code = shown_code if shown else 0
         if shown:
             self.last_error = shown
+        elif self.transport_error:
+            self.last_error = self.transport_error
+        elif not self.setpoints_ok and self.last_error:
+            return shown
+        else:
+            self.last_error = ""
         return shown
 
     def _read_der(self) -> None:
@@ -121,37 +128,62 @@ class Device:
             self.state.error_code = code
             self.last_error = text
 
-    def _remember(self, current: float | None, previous: float) -> float:
-        return previous if current is None else current
+    def _note_query_failure(self, command: str, answer: str) -> None:
+        self.setpoints_ok = False
+        if self.last_error:
+            return
+        if answer:
+            self.last_error = f"Ungültige Antwort auf {command}: {answer}"
+        else:
+            self.last_error = f"Keine Antwort auf {command}"
+
+    def _take_number(self, command: str, previous: float) -> float:
+        answer = self._ask(command)
+        value = protocol.parse_number(answer)
+        if value is None:
+            self._note_query_failure(command, answer)
+            return previous
+        return value
+
+    def _take_token(self, command: str, known: tuple[str, ...]) -> str | None:
+        answer = self._ask(command)
+        token = protocol.parse_token(answer, known)
+        if token is None:
+            self._note_query_failure(command, answer)
+        return token
 
     def poll(self) -> None:
         state = self.state
         selected = state.channel
+        self.setpoints_ok = True
         self._ask(protocol.select_channel("A"))
         self._ask(protocol.select_query())
-        state.measured_va = self._remember(protocol.parse_number(self._ask(protocol.voltage_measured())), state.measured_va)
-        state.measured_ia = self._remember(protocol.parse_number(self._ask(protocol.current_measured())), state.measured_ia)
-        state.va = self._remember(protocol.parse_number(self._ask(protocol.voltage_query())), state.va)
-        state.ia = self._remember(protocol.parse_number(self._ask(protocol.current_query())), state.ia)
-        cont = protocol.parse_token(self._ask(protocol.cont_query()), ("CONT_CV", "CONT_CC"))
+        state.measured_va = self._take_number(protocol.voltage_measured(), state.measured_va)
+        state.measured_ia = self._take_number(protocol.current_measured(), state.measured_ia)
+        state.va = self._take_number(protocol.voltage_query(), state.va)
+        state.ia = self._take_number(protocol.current_query(), state.ia)
+        cont = self._take_token(protocol.cont_query(), ("CONT_CV", "CONT_CC"))
         if cont:
             state.cont_a = "CV" if cont == "CONT_CV" else "CC"
         self._ask(protocol.select_channel("B"))
         self._ask(protocol.select_query())
-        state.measured_vb = self._remember(protocol.parse_number(self._ask(protocol.voltage_measured())), state.measured_vb)
-        state.measured_ib = self._remember(protocol.parse_number(self._ask(protocol.current_measured())), state.measured_ib)
-        state.vb = self._remember(protocol.parse_number(self._ask(protocol.voltage_query())), state.vb)
-        state.ib = self._remember(protocol.parse_number(self._ask(protocol.current_query())), state.ib)
-        cont = protocol.parse_token(self._ask(protocol.cont_query()), ("CONT_CV", "CONT_CC"))
+        state.measured_vb = self._take_number(protocol.voltage_measured(), state.measured_vb)
+        state.measured_ib = self._take_number(protocol.current_measured(), state.measured_ib)
+        state.vb = self._take_number(protocol.voltage_query(), state.vb)
+        state.ib = self._take_number(protocol.current_query(), state.ib)
+        cont = self._take_token(protocol.cont_query(), ("CONT_CV", "CONT_CC"))
         if cont:
             state.cont_b = "CV" if cont == "CONT_CV" else "CC"
-        mode = protocol.parse_token(self._ask(protocol.operating_query()), ("OPER_IND", "OPER_TRAC", "OPER_PAR"))
+        mode = self._take_token(protocol.operating_query(), ("OPER_IND", "OPER_TRAC", "OPER_PAR"))
         if mode:
             state.mode = MODES[mode]
-        output = protocol.parse_output(self._ask(protocol.output_query()))
-        if output is not None:
+        output_answer = self._ask(protocol.output_query())
+        output = protocol.parse_output(output_answer)
+        if output is None:
+            self._note_query_failure(protocol.output_query(), output_answer)
+        else:
             state.output_on = output
-        protection = protocol.parse_token(self._ask(protocol.protection_query()), ("PROT_LIM", "PROT_CUT"))
+        protection = self._take_token(protocol.protection_query(), ("PROT_LIM", "PROT_CUT"))
         if protection:
             state.protection = "LIM" if protection == "PROT_LIM" else "CUT"
         der = protocol.parse_der(self._ask(protocol.device_error_query()))
@@ -163,9 +195,18 @@ class Device:
     def _read_measurements(self, channel: str) -> None:
         state = self.state
         self._query(protocol.select_channel(channel))
-        volts = protocol.parse_number(self._query(protocol.voltage_measured()))
-        amps = protocol.parse_number(self._query(protocol.current_measured()))
-        cont = protocol.parse_token(self._query(protocol.cont_query()), ("CONT_CV", "CONT_CC"))
+        volts_answer = self._query(protocol.voltage_measured())
+        amps_answer = self._query(protocol.current_measured())
+        volts = protocol.parse_number(volts_answer)
+        amps = protocol.parse_number(amps_answer)
+        if volts is None:
+            self._note_query_failure(protocol.voltage_measured(), volts_answer)
+        if amps is None:
+            self._note_query_failure(protocol.current_measured(), amps_answer)
+        cont_answer = self._query(protocol.cont_query())
+        cont = protocol.parse_token(cont_answer, ("CONT_CV", "CONT_CC"))
+        if cont is None:
+            self._note_query_failure(protocol.cont_query(), cont_answer)
         if channel == "A":
             if volts is not None:
                 state.measured_va = volts
@@ -215,15 +256,21 @@ class Device:
 
     def set_voltage(self, channel: str, value: float) -> None:
         self._ask(protocol.join_commands(protocol.select_channel(channel), self._voltage_command(value)))
-        read = protocol.parse_number(self._query(protocol.voltage_query()))
-        if read is not None:
+        answer = self._query(protocol.voltage_query())
+        read = protocol.parse_number(answer)
+        if read is None:
+            self._note_query_failure(protocol.voltage_query(), answer)
+        else:
             self._assign_voltage(channel, read)
         self._sync_output_after_limit()
 
     def set_current(self, channel: str, value: float) -> None:
         self._ask(protocol.join_commands(protocol.select_channel(channel), self._current_command(value)))
-        read = protocol.parse_number(self._query(protocol.current_query()))
-        if read is not None:
+        answer = self._query(protocol.current_query())
+        read = protocol.parse_number(answer)
+        if read is None:
+            self._note_query_failure(protocol.current_query(), answer)
+        else:
             self._assign_current(channel, read)
         self._sync_output_after_limit()
 
@@ -334,21 +381,25 @@ class Device:
         self.state.remote = True
         self.state.output_on = False
 
+    def ensure_remote(self) -> None:
+        """PC-Steuerung: REN erneut setzen, falls das Gerät in Local steht."""
+        if self.state.remote and not self.transport_error:
+            return
+        self.enter_remote()
+
     def set_local(self) -> None:
         self._ask(protocol.GTL)
         self.state.remote = False
         self.state.lockout = False
 
     def keep_channel(self) -> None:
-        """Einschalten: SEL? lesen und diese Kanalwahl behalten."""
-        entered = False
-        if not self.state.remote:
-            self.enter_remote()
-            entered = True
-        token = protocol.parse_token(self._ask(protocol.select_query()), ("SEL_A", "SEL_B"))
+        """Einschalten: SEL? lesen und diese Kanalwahl behalten. Bleibt in Remote."""
+        self.ensure_remote()
+        answer = self._ask(protocol.select_query())
+        token = protocol.parse_token(answer, ("SEL_A", "SEL_B"))
         if token == "SEL_A":
             self.state.channel = "A"
         elif token == "SEL_B":
             self.state.channel = "B"
-        if entered:
-            self.set_local()
+        elif token is None:
+            self._note_query_failure(protocol.select_query(), answer)

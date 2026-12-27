@@ -5,11 +5,12 @@ from __future__ import annotations
 import flet as ft
 
 from pn300.device import Device
+from pn300.version import __version__
 from pn300_gui.panel import PN300Panel
 
 
 def main(page: ft.Page) -> None:
-    page.title = "Digimess PN 300 - PC Remote Control"
+    page.title = f"Digimess PN 300 - PC Remote Control {__version__}"
     page.window.width = 1280
     page.window.height = 720
     page.window.min_width = 1280
