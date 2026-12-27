@@ -47,19 +47,19 @@ class PN300Panel:
         self.port = self._bar_dropdown(
             width=130,
             value="Simulator",
-            options=[ft.dropdown.Option("Simulator")],
+            options=[self._bar_option("Simulator")],
             on_change=self.on_port,
         )
         self.baud = self._bar_dropdown(
             width=86,
             value="9600",
-            options=[ft.dropdown.Option(str(rate)) for rate in BAUD_RATES],
+            options=[self._bar_option(str(rate)) for rate in BAUD_RATES],
             on_change=self.on_baud,
         )
         self.handshake = self._bar_dropdown(
             width=106,
             value="keines",
-            options=[ft.dropdown.Option("keines"), ft.dropdown.Option("RTS/CTS")],
+            options=[self._bar_option("keines"), self._bar_option("RTS/CTS")],
             on_change=self.on_handshake,
         )
         self.function_button = self.key_button("CV/CC", self.on_function, width=60, height=22)
@@ -174,21 +174,29 @@ class PN300Panel:
             ),
         )
 
+    def _bar_option(self, name: str) -> ft.dropdown.Option:
+        return ft.dropdown.Option(
+            key=name,
+            text=name,
+            content=ft.Text(name, size=12, color=theme.DROPDOWN_TEXT),
+        )
+
     def _bar_dropdown(self, **kwargs) -> ft.Dropdown:
-        # Flet 0.28 zeichnet Dropdowns sonst höher als die 30-px-Leiste.
+        # Helle Schrift, sonst ist der Wert auf Windows kaum vom Feld zu unterscheiden.
         dropdown = ft.Dropdown(
             dense=True,
-            text_size=11,
+            text_size=12,
+            text_style=ft.TextStyle(size=12, color=theme.DROPDOWN_TEXT, weight=ft.FontWeight.W_500),
             filled=True,
-            fill_color="#34383E",
-            content_padding=ft.padding.symmetric(horizontal=8, vertical=2),
-            bgcolor="#34383E",
-            border_color="#4B5057",
-            color=theme.CHROME_TEXT,
+            fill_color=theme.DROPDOWN_FILL,
+            bgcolor=theme.DROPDOWN_FILL,
+            content_padding=ft.padding.symmetric(horizontal=10, vertical=6),
+            border_color=theme.DROPDOWN_BORDER,
+            color=theme.DROPDOWN_TEXT,
             border_radius=4,
             **kwargs,
         )
-        dropdown.height = 26
+        dropdown.height = 30
         return dropdown
 
     def banana(self, red: bool) -> ft.Image:
@@ -478,12 +486,12 @@ class PN300Panel:
                 [
                     self.remote_banner,
                     ft.Container(expand=True),
-                    ft.Text("Port:", size=11, color=theme.CHROME_MUTED),
-                    ft.Container(content=self.port, height=26, alignment=ft.alignment.center),
-                    ft.Text("Baud:", size=11, color=theme.CHROME_MUTED),
-                    ft.Container(content=self.baud, height=26, alignment=ft.alignment.center),
-                    ft.Text("Handshake:", size=11, color=theme.CHROME_MUTED),
-                    ft.Container(content=self.handshake, height=26, alignment=ft.alignment.center),
+                    ft.Text("Port:", size=12, color=theme.CHROME_TEXT),
+                    self.port,
+                    ft.Text("Baud:", size=12, color=theme.CHROME_TEXT),
+                    self.baud,
+                    ft.Text("Handshake:", size=12, color=theme.CHROME_TEXT),
+                    self.handshake,
                     self.key_button("Suchen", self.scan_ports, width=64, height=22, repeat=False),
                     self.link_mark,
                     self.link_text,
@@ -494,8 +502,8 @@ class PN300Panel:
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             bgcolor=theme.SUBBAR,
-            height=30,
-            padding=ft.padding.symmetric(horizontal=14),
+            height=38,
+            padding=ft.padding.symmetric(horizontal=14, vertical=4),
         )
         header = ft.Container(
             content=ft.Row(
@@ -522,9 +530,9 @@ class PN300Panel:
         )
         chassis = ft.Stack(
             width=theme.PANEL_W,
-            height=624,
+            height=616,
             controls=[
-                ft.Image(src="panel/chassis_background.svg", width=theme.PANEL_W, height=624, fit=ft.ImageFit.FILL),
+                ft.Image(src="panel/chassis_background.svg", width=theme.PANEL_W, height=616, fit=ft.ImageFit.FILL),
                 ft.Column([header, face], spacing=6),
             ],
         )
@@ -701,7 +709,7 @@ class PN300Panel:
     def scan_ports(self, _e=None) -> None:
         found = list_serial_ports()
         current = self.port.value if self.port.value in found else "Simulator"
-        self.port.options = [ft.dropdown.Option(name) for name in found]
+        self.port.options = [self._bar_option(name) for name in found]
         self.port.value = current
         if _e is not None:
             self.refresh()
