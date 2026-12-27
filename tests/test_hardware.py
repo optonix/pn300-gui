@@ -154,6 +154,9 @@ class HardwareSession(unittest.TestCase):
         self.assertAlmostEqual(device.state.vb, 5.0)
         self.assertAlmostEqual(device.state.ib, 0.25)
         self.assertTrue(device.setpoints_ok)
+        written = [item.decode("ascii", errors="replace") for item in port.written]
+        poll_started = next(index for index, item in enumerate(written) if item.startswith("SEL_A"))
+        self.assertFalse(any(item.startswith(protocol.DCL) for item in written[poll_started:]))
         self.assertTrue(any(item.endswith(b"VSET?\n") for item in port.written))
         log = read_tail()
         self.assertIn("TX COM9", log)
@@ -226,6 +229,34 @@ class HardwareSession(unittest.TestCase):
         self.assertTrue(hardware.state.remote)
         self.assertAlmostEqual(hardware.state.va, 22.5)
         self.assertAlmostEqual(panel.state.va, 22.5)
+
+    def test_poll_reads_distinct_channel_setpoints_without_dcl(self) -> None:
+        hardware = hardware_supply(7.0, 2.150)
+        hardware.state.vb = 12.0
+        hardware.state.ib = 2.300
+        device, port = open_fake(hardware)
+        port.written.clear()
+        hardware.sent.clear()
+        device.poll()
+        self.assertAlmostEqual(device.state.va, 7.0)
+        self.assertAlmostEqual(device.state.ia, 2.150)
+        self.assertAlmostEqual(device.state.vb, 12.0)
+        self.assertAlmostEqual(device.state.ib, 2.300)
+        self.assertNotIn(protocol.DCL, hardware.sent)
+        self.assertIn("SEL_B", hardware.sent)
+        written = [item.decode("ascii", errors="replace") for item in port.written]
+        self.assertFalse(any(protocol.DCL in item for item in written))
+
+    def test_dcl_resets_selected_channel_to_a(self) -> None:
+        hardware = hardware_supply()
+        hardware.state.remote = True
+        hardware.send("SEL_B")
+        self.assertEqual(hardware.send("SEL?"), "SEL_B")
+        hardware.send(protocol.DCL)
+        self.assertEqual(hardware.send("SEL?"), "SEL_A")
+        hardware.send("SEL_B")
+        hardware.send(protocol.DCL)
+        self.assertEqual(hardware.send("VSET?"), "V 12.50")
 
     def test_direct_up_writes_instrument(self) -> None:
         from pn300_gui.panel import PN300Panel

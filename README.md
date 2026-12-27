@@ -18,7 +18,7 @@ Flet 1.0 hat `ft.app` entfernt. Das Projekt bleibt deshalb bei `flet==0.28.3`.
 Die Tests prüfen Displayformat, Befehlstexte und die Fehlercodes:
 
 ```bash
-python -m unittest tests/test_protocol.py tests/test_gaps.py tests/test_handbuch.py tests/test_hardware.py
+python -m unittest tests/test_protocol.py tests/test_gaps.py tests/test_handbuch.py tests/test_hardware.py tests/test_assets.py
 ```
 
 Dieselben Tests laufen bei jedem Pull Request und auf `main` über `.github/workflows/tests.yml`.
@@ -35,13 +35,13 @@ Beim Öffnen eines Ports geht Device Clear raus, danach das Steuerzeichen für F
 
 ENTER übernimmt Spannung oder Strom für den gewählten Kanal, als eine Zeile `SEL_A;VSET 12.50` beziehungsweise `ISET`. Die Zeile endet mit LF. Antworten kommen mit CR und LF. Ist die Zeile länger als 64 Zeichen, verwirft der Simulator sie und meldet Code 181.
 
-OUT A/B schickt `OUT_ON` oder `OUT_OFF` und fragt `OUT?` ab. Bei eingeschaltetem Ausgang zeigt das Display die Messwerte aus `VOUT?` und `IOUT?`, sonst die Sollwerte. Die CV- und CC-LEDs leuchten grün in der aktiven Funktionsart und rot, wenn der Sollwert nicht erreicht wird. REMOTE leuchtet rot.
+OUT A/B schickt `OUT_ON` oder `OUT_OFF` und fragt `OUT?` ab. Bei eingeschaltetem Ausgang zeigt das Display die Messwerte aus `VOUT?` und `IOUT?`, sonst die Sollwerte. Die CV- und CC-LEDs leuchten grün in der aktiven Funktionsart, auch bei `OUT_OFF`, und rot, wenn der Sollwert bei eingeschaltetem Ausgang nicht erreicht wird. REMOTE leuchtet rot.
 
 MODE öffnet die Untermenüs OPERATION, CONTROL, ADJUSTMENT und PROTECTION. Pfeil hoch und runter blättern, ENTER übernimmt, ESC verwirft. CV/CC und Schutz liegen zusätzlich in der unteren Zeile. ADJUSTMENT schaltet DIRECT und INDIRECT. DIRECT schreibt den Wert sofort an den Ausgang, ESC liest dort die Messwerte. INDIRECT übernimmt erst mit ENTER. Beim Spannungseditor steht SET in der Funktionsart CV und LIM in CC, beim Strom umgekehrt. Links und rechts bewegen den Cursor, hoch und runter ändern die Stelle. Gehaltene Tasten wiederholen die Eingabe.
 
 Reset schickt `*RST`. SYST stellt die RS-232-Schnittstelle ein: Rate und Protokoll, ohne GPIB. MEM zeigt STORE oder LOAD, die Plätze 1 bis 5 und die Frage `Are you sure?`. Fernsteuern kann weiterhin die Plätze 0 bis 5 mit `*SAV` und `*RCL`.
 
-Nach jedem Befehl kommt erst DCL, dann `ERR?`. Der deutsche Text steht unten. Auf dem Display erscheinen `Exceeded I limit`, `Exceeded V limit`, `Unit overheated` und `Load failed`. Bei LIMITING bleiben 21 und 22 Text aus und gehen über die LEDs.
+Nach jedem Befehl kommt `ERR?`. DCL geht nur beim Öffnen des Ports, weil Device Clear am PN 300 die Kanalwahl auf A zurücksetzt. Der deutsche Text steht unten. Auf dem Display erscheinen `Exceeded I limit`, `Exceeded V limit`, `Unit overheated` und `Load failed`. Bei LIMITING bleiben 21 und 22 Text aus und gehen über die LEDs. Die CV- und CC-LEDs folgen der Funktionsart auch bei ausgeschaltetem Ausgang.
 
 Der Netzschalter führt den Einschalttest und schaltet die Fernbedienung aus. Ein bestandener Test holt die letzten Werte zurück, die Ausgänge bleiben aus. Bei Battery Error stehen 0,00 V und 0,001 A. `*TST?` liefert 0 oder 1.
 
@@ -71,11 +71,11 @@ Auf dem Rechner, an dem das PN 300 hängt:
 
 ```bash
 pip install -r requirements.txt pyinstaller
-flet pack main.py -n PN300 --product-name "Digimess PN 300"
+flet pack main.py -n PN300 --product-name "Digimess PN 300" --add-data "assets;assets"
 ```
 
-Die Datei liegt danach unter `dist/`.
+Die Datei liegt danach unter `dist/`. `--add-data` legt die SVGs und die LCD-Schrift mit ins Paket. Unter Linux und macOS steht `assets:assets`.
 
-Ein Tag `v0.1.4` startet den Workflow unter `.github/workflows/windows-release.yml`. Der baut auf einem Windows-Runner dasselbe Paket und hängt `PN300-windows.zip` an das Release. Nach dem Merge auf `main` reicht `git tag v0.1.4 && git push origin v0.1.4`.
+Ein Tag `v0.1.5` startet den Workflow unter `.github/workflows/windows-release.yml`. Der baut auf einem Windows-Runner dasselbe Paket, prüft die Assets und hängt `PN300-windows.zip` an das Release. Nach dem Merge auf `main` reicht `git tag v0.1.5 && git push origin v0.1.5`.
 
 Das serielle Protokoll liegt unter `~/.pn300-gui/serial.log` beziehungsweise `%USERPROFILE%\.pn300-gui\serial.log`. In der Oberfläche öffnen Serial Log oder Help die letzten Zeilen zum Kopieren. `PN300_SERIAL_LOG` setzt einen anderen Pfad.

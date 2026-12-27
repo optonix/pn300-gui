@@ -91,13 +91,13 @@ class SimulatorGaps(unittest.TestCase):
         assert isinstance(link, Simulator)
         self.assertTrue(link.esr & ESR_DDE)
 
-    def test_dcl_precedes_err_and_keeps_the_code(self) -> None:
+    def test_err_keeps_the_code_without_dcl(self) -> None:
         device = Device()
         device.set_local()
         device.set_voltage("A", 12.5)
         sent = commands(device)
-        self.assertEqual(sent[-2], protocol.DCL)
         self.assertEqual(sent[-1], "ERR?")
+        self.assertNotIn(protocol.DCL, sent)
         self.assertEqual(device.state.error_code, 132)
 
     def test_load_failed_survives_the_following_poll(self) -> None:
@@ -248,9 +248,15 @@ class PanelGaps(unittest.TestCase):
 
         walk(panel.build())
         self.assertIn("C", labels)
-        panel.state.output_on = True
+        panel.state.output_on = False
         panel.state.cont_a = "CV"
+        panel.state.cont_b = "CV"
         panel.state.der = 0
+        panel.refresh()
+        self.assertEqual(panel.leds["cv_a"].bgcolor, "#66E038")
+        self.assertEqual(panel.leds["cv_b"].bgcolor, "#66E038")
+        self.assertEqual(panel.leds["cc_a"].bgcolor, "#454A4E")
+        panel.state.output_on = True
         panel.refresh()
         self.assertEqual(panel.leds["cv_a"].bgcolor, "#66E038")
         self.assertEqual(panel.leds["cc_a"].bgcolor, "#454A4E")

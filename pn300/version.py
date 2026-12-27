@@ -1,3 +1,3 @@
-"""Programmversion. Ein Tag v0.1.4 baut das Windows-Release."""
+"""Programmversion. Ein Tag v0.1.5 baut das Windows-Release."""
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"

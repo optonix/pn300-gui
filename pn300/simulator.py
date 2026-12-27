@@ -133,6 +133,9 @@ class Simulator:
             if GTL in raw:
                 self.state.remote = False
                 self.state.lockout = False
+            if DCL in raw:
+                # Device Clear setzt die angewählte Quelle auf A zurück.
+                self.state.channel = "A"
             text = raw.strip("\t\x19\x01\x14 ")
             if not text:
                 return ""
