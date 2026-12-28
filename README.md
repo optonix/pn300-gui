@@ -76,6 +76,6 @@ flet pack main.py -n PN300 --product-name "Digimess PN 300" --add-data "assets;a
 
 Die Datei liegt danach unter `dist/`. `--add-data` legt die SVGs und die LCD-Schrift mit ins Paket. Unter Linux und macOS steht `assets:assets`.
 
-Ein Tag `v0.1.5` startet den Workflow unter `.github/workflows/windows-release.yml`. Der baut auf einem Windows-Runner dasselbe Paket, prüft die Assets und hängt `PN300-windows.zip` an das Release. Nach dem Merge auf `main` reicht `git tag v0.1.5 && git push origin v0.1.5`.
+Ein Tag `v0.1.6` startet den Workflow unter `.github/workflows/windows-release.yml`. Der baut auf einem Windows-Runner dasselbe Paket, prüft die Assets und hängt `PN300-windows.zip` an das Release. Nach dem Merge auf `main` reicht `git tag v0.1.6 && git push origin v0.1.6`.
 
 Das serielle Protokoll liegt unter `~/.pn300-gui/serial.log` beziehungsweise `%USERPROFILE%\.pn300-gui\serial.log`. In der Oberfläche öffnen Serial Log oder Help die letzten Zeilen zum Kopieren. `PN300_SERIAL_LOG` setzt einen anderen Pfad.

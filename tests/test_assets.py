@@ -57,18 +57,22 @@ class TopBarLayout(unittest.TestCase):
 
         panel = PN300Panel(Page(), Device())  # type: ignore[arg-type]
         shell = panel.build()
-        self.assertEqual(panel.port.height, 26)
-        self.assertEqual(panel.baud.height, 26)
-        self.assertEqual(panel.handshake.height, 26)
+        self.assertEqual(panel.port.height, 30)
+        self.assertEqual(panel.baud.height, 30)
+        self.assertEqual(panel.handshake.height, 30)
+        self.assertEqual(panel.port.color, "#F4F6F8")
+        self.assertEqual(panel.baud.color, "#F4F6F8")
+        self.assertEqual(panel.handshake.color, "#F4F6F8")
+        self.assertEqual(panel.port.text_style.color, "#F4F6F8")
         subbars = [
             control
             for control in _flat(shell)
-            if isinstance(control, ft.Container) and control.height == 30
+            if isinstance(control, ft.Container) and control.height == 38
         ]
         self.assertTrue(subbars)
-        self.assertLessEqual(panel.port.height, 30)
-        self.assertLessEqual(panel.baud.height, 30)
-        self.assertLessEqual(panel.handshake.height, 30)
+        self.assertLessEqual(panel.port.height, 38)
+        self.assertLessEqual(panel.baud.height, 38)
+        self.assertLessEqual(panel.handshake.height, 38)
 
 
 def _flat(control: object) -> list[object]:
