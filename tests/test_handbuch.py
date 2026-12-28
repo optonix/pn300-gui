@@ -287,10 +287,21 @@ class PanelGaps(unittest.TestCase):
     def test_held_key_repeats(self) -> None:
         panel = panel_for()
         calls = []
-        button = panel.key_button("LOCAL", lambda _e: calls.append(1))
+        button = panel.key_button("▲", lambda _e: calls.append(1), repeat=True)
         button.on_tap_down(None)
         button.on_tap_up(None)
         self.assertEqual(calls, [1])
+
+    def test_voltage_and_output_keys_do_not_repeat(self) -> None:
+        import time
+
+        panel = panel_for()
+        calls = []
+        for label in ("V", "OUT A/B", "ENTER", "LOCAL"):
+            button = panel.key_button(label, lambda _e, name=label: calls.append(name))
+            button.on_tap_down(None)
+        time.sleep(0.55)
+        self.assertEqual(calls, ["V", "OUT A/B", "ENTER", "LOCAL"])
 
     def test_tens_digit_under_10v_and_direct_out_and_idle_arrows(self) -> None:
         panel = panel_for()

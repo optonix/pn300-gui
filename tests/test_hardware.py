@@ -258,6 +258,69 @@ class HardwareSession(unittest.TestCase):
         hardware.send(protocol.DCL)
         self.assertEqual(hardware.send("VSET?"), "V 12.50")
 
+    def test_overlapping_calls_keep_query_and_reply_together(self) -> None:
+        import threading
+        import time
+
+        hardware = hardware_supply(7.0, 2.150)
+        device, port = open_fake(hardware)
+
+        class SlowSerial(FakeSerial):
+            def __init__(self, inner: FakeSerial) -> None:
+                self.__dict__.update(inner.__dict__)
+                self.delay = 0.04
+                self.busy = False
+                self.overlap = False
+                self.guard = threading.Lock()
+
+            def write(self, payload: bytes) -> int:
+                text = payload.decode("ascii").rstrip("\n")
+                with self.guard:
+                    if self.busy:
+                        self.overlap = True
+                    self.busy = True
+                written = FakeSerial.write(self, payload)
+                if not expects_reply(text):
+                    with self.guard:
+                        self.busy = False
+                return written
+
+            def readline(self) -> bytes:
+                time.sleep(self.delay)
+                data = FakeSerial.readline(self)
+                with self.guard:
+                    self.busy = False
+                return data
+
+            def read(self, size: int) -> bytes:
+                data = FakeSerial.read(self, size)
+                return data
+
+        slow = SlowSerial(port)
+        device._link._serial = slow
+        errors: list[BaseException] = []
+
+        def run(action) -> None:
+            try:
+                action()
+            except BaseException as exc:
+                errors.append(exc)
+
+        first = threading.Thread(target=run, args=(device.poll,))
+        second = threading.Thread(target=run, args=(lambda: device.set_voltage("A", 9.0),))
+        first.start()
+        time.sleep(0.02)
+        second.start()
+        first.join()
+        second.join()
+        self.assertEqual(errors, [])
+        self.assertFalse(slow.overlap)
+        self.assertAlmostEqual(device.state.va, 9.0)
+        self.assertAlmostEqual(hardware.state.va, 9.0)
+        device.set_voltage("A", 11.0)
+        self.assertAlmostEqual(hardware.state.va, 11.0)
+        self.assertAlmostEqual(device.state.va, 11.0)
+
     def test_direct_up_writes_instrument(self) -> None:
         from pn300_gui.panel import PN300Panel
 
